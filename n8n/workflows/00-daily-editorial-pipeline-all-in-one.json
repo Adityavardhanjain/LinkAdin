@@ -1,0 +1,497 @@
+{
+  "name": "LinkedIn Agent – 00 Daily Editorial Pipeline (All-in-One)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "0fa13a26-5d51-50e9-adb2-f75628e2629f",
+      "name": "Schedule – Daily 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "59094b7e-8a19-5838-8097-5e170407a95d",
+              "name": "appUrl",
+              "value": "https://your-app.vercel.app",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fca6fc49-cb8a-54d0-9980-00cb57e9660c",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/collect",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "d3258012-6561-5242-a277-5bf4422f7daa",
+      "name": "POST /collect",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/rank",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"limit\": 80, \"assessTop\": 10}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "4a7c92d4-aa13-5dd9-9a2f-2781e6f46d1e",
+      "name": "POST /rank",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/research",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"limit\": 2}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "163e3746-8f9c-521c-b6cf-8c914bdf15ef",
+      "name": "POST /research (batch 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/research",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"limit\": 2}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "7195034a-b9f7-56b2-bdb9-ef9665f5e4b7",
+      "name": "POST /research (batch 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "0081cb58-a8f5-5b74-936b-c917b3797cb3",
+      "name": "POST /generate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/evaluate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "570abf85-b99f-5728-b153-0cdeeb669c19",
+      "name": "POST /evaluate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/digest",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "398386e5-c57a-5fd1-b807-e84a0f0bfb45",
+      "name": "POST /digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c3f93377-a50c-5cba-896b-32a80a842ae7",
+              "leftValue": "={{ $json.result?.shouldNotify === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8712a2d6-85a9-5f3e-b121-b639b840cb4d",
+      "name": "Should notify?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "agent@example.com",
+        "toEmail": "you@example.com",
+        "subject": "=LinkedIn agent: {{ $json.result.pendingDrafts.length }} draft(s) awaiting review",
+        "emailFormat": "text",
+        "text": "={{ $json.result.text }}",
+        "options": {}
+      },
+      "id": "aaa27fd9-1626-56aa-97b7-9124b72a4692",
+      "name": "Send digest email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2400,
+        200
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_ME",
+          "name": "SMTP account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "content": "## 00 · Daily editorial pipeline (all-in-one)\nAlternative to workflows 01–06: one daily run at **06:00** chaining collect → rank → research ×2 → generate → evaluate → digest → notify.\n\nEvery HTTP node uses **On Error → Continue** so one failing stage doesn't stop the rest (each stage reads state from the database, not from the previous node). Use **either** this workflow **or** 01–06, not both.\n\nIf the total run is long on Vercel, that's fine — each HTTP call is a separate request with its own 300s limit.\n\n**Setup:** set `appUrl` in **Config**, pick the *LinkedIn Agent – Automation Secret* Header Auth credential (`x-automation-secret`) on every HTTP node, then activate.",
+        "height": 340,
+        "width": 940
+      },
+      "id": "b315f08b-6301-5d17-91db-b1f3ec0f092c",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🔒 Safety\nThis pipeline NEVER publishes. Publishing only happens via workflow 07 for posts you approved and scheduled in the dashboard.",
+        "height": 180,
+        "width": 520,
+        "color": 3
+      },
+      "id": "87debd62-0d96-527a-ac48-9519477ae069",
+      "name": "Safety",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🔔 Notification (disabled by default)\nThe email node is **disabled**. To enable: add an SMTP credential, set from/to addresses, then right-click → *Activate*.\n\n**Prefer Telegram or Slack?** Replace the email node with a *Telegram → Send Message* or *Slack → Send Message* node and use `{{ $json.result.text }}` as the message text (it already contains links to each draft).",
+        "height": 300,
+        "width": 440,
+        "color": 5
+      },
+      "id": "3135402f-7800-5392-8001-bb5e20f25f3a",
+      "name": "Notification options",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2360,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule – Daily 06:00": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "POST /collect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /collect": {
+      "main": [
+        [
+          {
+            "node": "POST /rank",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /rank": {
+      "main": [
+        [
+          {
+            "node": "POST /research (batch 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /research (batch 1)": {
+      "main": [
+        [
+          {
+            "node": "POST /research (batch 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /research (batch 2)": {
+      "main": [
+        [
+          {
+            "node": "POST /generate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /generate": {
+      "main": [
+        [
+          {
+            "node": "POST /evaluate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /evaluate": {
+      "main": [
+        [
+          {
+            "node": "POST /digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /digest": {
+      "main": [
+        [
+          {
+            "node": "Should notify?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should notify?": {
+      "main": [
+        [
+          {
+            "node": "Send digest email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "Asia/Kolkata",
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

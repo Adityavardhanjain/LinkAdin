@@ -1,0 +1,126 @@
+{
+  "name": "LinkedIn Agent – 01 Daily Research Collection",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "8c9624e0-1d6c-59e2-8971-c123f3c9c93e",
+      "name": "Schedule – Daily 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3b57620a-3f86-5c3a-b720-ca266c4427f1",
+              "name": "appUrl",
+              "value": "https://your-app.vercel.app",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "50a20e16-bf63-5ff0-a794-b228a3343494",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/collect",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "f33b3cde-9168-567d-be82-d91e943fc2a6",
+      "name": "POST /collect",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "content": "## 01 · Daily research collection\nEvery day at **06:00** calls `POST /api/automation/collect`, which pulls fresh items from your configured research sources (RSS, sites, APIs) into the app. Optional body: `{\"sourceIds\": [\"<uuid>\"]}` to collect only specific sources.\n\nCollects data only — never generates or publishes anything.\n\n**Setup:** set `appUrl` in **Config**, pick the *LinkedIn Agent – Automation Secret* Header Auth credential (`x-automation-secret`) on every HTTP node, then activate.",
+        "height": 280,
+        "width": 700
+      },
+      "id": "71517100-21c5-5086-bfaf-2e1a94f48597",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -20
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule – Daily 06:00": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "POST /collect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "Asia/Kolkata",
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

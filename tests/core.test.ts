@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+import { computeResearchQuality, isPrimaryArtifactUrl, verifyQuote } from "@/server/services/research/evidence";
+import { parseFeed } from "@/server/services/research/connectors/feed-parser";
+import { extractPage } from "@/server/services/research/extract";
+import { computeEditDiff, aggregateRemovedPhrases } from "@/server/services/writing/edit-diff";
+import { appendSources, buildWriterSystemPrompt, sanitizePostBody } from "@/server/services/writing/prompts";
+import { findMentionCandidates, sanitizeHashtags, validateMentions } from "@/server/services/hashtags-mentions";
+import { contentHash, decryptSecret, encryptSecret } from "@/lib/crypto";
+import { extractJson } from "@/server/llm/json";
+import { DEFAULT_STYLE } from "@/server/defaults";
+import type { AccountRegistryEntry, StyleProfile } from "@/lib/types";
+
+const SOURCE = `We find that keeping per-channel scales in 8-bit precision while quantizing weights to 2 bits preserves 98.7% of baseline accuracy on long-context retrieval. Degradation is concentrated in multi-step arithmetic tasks.`;
+
+describe("verifyQuote (anti-fabrication)", () => {
+  it("accepts verbatim quotes, tolerating case, curly quotes and whitespace", () => {
+    expect(verifyQuote("preserves 98.7% of baseline accuracy on long-context retrieval", SOURCE).verified).toBe(true);
+    expect(verifyQuote("Degradation  is concentrated in multi-step arithmetic tasks", SOURCE).verified).toBe(true);
+  });
+
+  it("rejects invented or altered quotes", () => {
+    expect(verifyQuote("preserves 99.9% of baseline accuracy on long-context retrieval", SOURCE).verified).toBe(false);
+    expect(verifyQuote("The method outperforms all prior quantization approaches on every benchmark", SOURCE).verified).toBe(false);
+    expect(verifyQuote("", SOURCE).verified).toBe(false);
+  });
+
+  it("requires exact matches for very short quotes", () => {
+    expect(verifyQuote("2 bits", SOURCE).verified).toBe(true);
+    expect(verifyQuote("3 bits", SOURCE).verified).toBe(false);
+  });
+});
+
+describe("computeResearchQuality", () => {
+  it("rewards retrieved primary sources, verified findings and corroboration", () => {
+    const strong = computeResearchQuality({ primaryCredibility: "primary", primaryFetched: true, preprint: false, verifiedFindings: 4, totalFindings: 4, independentSourcesFetched: 2, referencesPrimaryArtifact: true });
+    const weak = computeResearchQuality({ primaryCredibility: "community", primaryFetched: false, preprint: false, verifiedFindings: 0, totalFindings: 3, independentSourcesFetched: 0, referencesPrimaryArtifact: false });
+    expect(strong.score).toBeGreaterThanOrEqual(80);
+    expect(weak.score).toBeLessThan(20);
+    expect(strong.explanation.length).toBeGreaterThan(0);
+  });
+
+  it("penalises unverified findings and preprints", () => {
+    const base = { primaryCredibility: "primary" as const, primaryFetched: true, verifiedFindings: 3, totalFindings: 3, independentSourcesFetched: 0, referencesPrimaryArtifact: true, preprint: false };
+    expect(computeResearchQuality({ ...base, preprint: true }).score).toBe(computeResearchQuality(base).score - 5);
+    expect(computeResearchQuality({ ...base, totalFindings: 5 }).score).toBeLessThan(computeResearchQuality(base).score);
+  });
+
+  it("identifies primary artifact URLs", () => {
+    expect(isPrimaryArtifactUrl("https://arxiv.org/abs/2411.01234")).toBe(true);
+    expect(isPrimaryArtifactUrl("https://github.com/duckdb/duckdb/releases/tag/v1.0.0")).toBe(true);
+    expect(isPrimaryArtifactUrl("https://github.com/")).toBe(false);
+    expect(isPrimaryArtifactUrl("https://randomblog.example/post")).toBe(false);
+  });
+});
+
+describe("feed parsing", () => {
+  it("parses RSS 2.0", () => {
+    const xml = `<?xml version="1.0"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>X</title>
+      <item><title>First &amp; best</title><link>https://ex.com/a</link><pubDate>Tue, 24 Nov 2026 10:00:00 GMT</pubDate><dc:creator>Ada</dc:creator><description><![CDATA[<p>Hello <b>world</b></p>]]></description><guid>a1</guid></item>
+      <item><title>Second</title><link>https://ex.com/b</link></item></channel></rss>`;
+    const items = parseFeed(xml);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ title: "First & best", link: "https://ex.com/a", authors: ["Ada"], summary: "Hello world" });
+    expect(items[0].published).toBe("2026-11-24T10:00:00.000Z");
+    expect(items[1].published).toBeNull();
+  });
+
+  it("parses Atom (arXiv style) with alternate links and multiple authors", () => {
+    const xml = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/2411.01234v1</id><title>A  Paper</title><published>2026-11-20T00:00:00Z</published><summary>Abstract text.</summary><author><name>A. One</name></author><author><name>B. Two</name></author><link href="http://arxiv.org/abs/2411.01234v1" rel="alternate" type="text/html"/><link title="pdf" href="http://arxiv.org/pdf/2411.01234v1" rel="related"/></entry></feed>`;
+    const [e] = parseFeed(xml);
+    expect(e).toMatchObject({ title: "A Paper", link: "http://arxiv.org/abs/2411.01234v1", authors: ["A. One", "B. Two"], summary: "Abstract text." });
+  });
+
+  it("parses RSS 1.0 (RDF)", () => {
+    const xml = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/"><item rdf:about="https://nature.example/x"><title>Discovery</title><link>https://nature.example/x</link><dc:date>2026-11-25</dc:date></item></rdf:RDF>`;
+    const [e] = parseFeed(xml);
+    expect(e).toMatchObject({ title: "Discovery", link: "https://nature.example/x" });
+  });
+
+  it("rejects non-feed documents", () => {
+    expect(() => parseFeed("<html><body>nope</body></html>")).toThrow();
+  });
+});
+
+describe("extractPage", () => {
+  it("prefers <article>, strips scripts/nav and resolves links", () => {
+    const html = `<html><head><title>T</title><meta property="article:published_time" content="2026-11-20T08:00:00Z"></head><body><nav>Menu</nav><article><h1>Heading</h1><script>evil()</script><p>Body &amp; text.</p><a href="/paper.pdf">paper</a></article><footer>foot</footer></body></html>`;
+    const p = extractPage(html, "https://site.example/post");
+    expect(p.text).toContain("Body & text.");
+    expect(p.text).not.toContain("evil");
+    expect(p.text).not.toContain("Menu");
+    expect(p.links[0].url).toBe("https://site.example/paper.pdf");
+    expect(p.publishedAt).toBe("2026-11-20T08:00:00.000Z");
+  });
+});
+
+describe("writing helpers", () => {
+  it("sanitizes markdown, inline hashtags and markdown links", () => {
+    expect(sanitizePostBody("## Title\n**Bold** and [link](https://x.com) #Tag\n\n\n\nEnd")).toBe("Title\nBold and link Tag\n\nEnd");
+  });
+
+  it("appends only provided source links", () => {
+    expect(appendSources("Body", [{ url: "https://a.example", title: "A" }])).toBe("Body\n\nSource: https://a.example");
+    expect(appendSources("Body", [{ url: "https://a.example", title: "A" }, { url: "https://b.example", title: "B" }])).toBe("Body\n\nSources:\n→ https://a.example\n→ https://b.example");
+    expect(appendSources("Body", [])).toBe("Body");
+  });
+
+  it("writer prompt carries the hard anti-fabrication rules, avoid list and learned rules", () => {
+    const style = { ...DEFAULT_STYLE, user_id: "u", personal_context: "", learned_rules: [{ rule: "Cut throat-clearing openers", evidence_count: 3, created_at: "", active: true }, { rule: "Disabled rule", evidence_count: 2, created_at: "", active: false }], suggested_avoid_phrases: [], version: 1 } as StyleProfile;
+    const p = buildWriterSystemPrompt(style);
+    expect(p).toMatch(/NO FABRICATED EXPERIENCE/);
+    expect(p).toMatch(/\[VERIFIED\]/);
+    expect(p).toContain("game-changer");
+    expect(p).toContain("Cut throat-clearing openers");
+    expect(p).not.toContain("Disabled rule");
+  });
+
+  it("computes edit diffs that capture removed phrases and question endings", () => {
+    const gen = "This is a game changer for inference. The method is simple.\n\nWhat do you think?\n\nSource: https://a.example";
+    const app = "The method is simple, and that is the point.\n\nSource: https://a.example";
+    const d = computeEditDiff(gen, app);
+    expect(d.changed).toBe(true);
+    expect(d.removed_question_ending).toBe(true);
+    expect(d.removed_phrases.join(" ")).toMatch(/game changer/);
+    expect(computeEditDiff(gen, gen).changed).toBe(false);
+  });
+
+  it("suggests avoid-phrases only when removed repeatedly", () => {
+    const s = aggregateRemovedPhrases([{ removed_phrases: ["deep dive into", "honestly speaking"] }, { removed_phrases: ["honestly speaking"] }, { removed_phrases: ["Honestly speaking"] }], ["deep dive into"]);
+    expect(s).toEqual([{ phrase: "honestly speaking", count: 3 }]);
+  });
+});
+
+describe("hashtags & mentions", () => {
+  it("keeps 2–4 well-formed unique hashtags and tops up from pillar defaults", () => {
+    expect(sanitizeHashtags([{ tag: "#LLM", reason: "core" }, { tag: "llm", reason: "dup" }, { tag: "Data Engineering!", reason: "" }, { tag: "#1bad", reason: "" }], ["MachineLearning"]).map((h) => h.tag)).toEqual(["LLM", "DataEngineering"]);
+    expect(sanitizeHashtags([], ["A1", "B2", "C3"]).length).toBe(2);
+    expect(sanitizeHashtags(["a1", "b2", "c3", "d4", "e5"].map((t) => ({ tag: t, reason: "r" }))).length).toBe(4);
+  });
+
+  const acct = (o: Partial<AccountRegistryEntry>): AccountRegistryEntry => ({ id: "a", user_id: "u", name: "ISRO", entity_type: "organization", aliases: ["Indian Space Research Organisation"], linkedin_url: "https://www.linkedin.com/company/isro", entity_urn: null, urn_verified: false, urn_verification_note: null, topics: ["space"], reason: "Agency", active: true, ...o });
+
+  it("suggests only accounts that genuinely appear in the source material", () => {
+    const accounts = [acct({ id: "isro" }), acct({ id: "nasa", name: "NASA", aliases: [] })];
+    const c = findMentionCandidates(accounts, "The Indian Space Research Organisation announced a test.");
+    expect(c.map((x) => x.account.id)).toEqual(["isro"]);
+  });
+
+  it("marks only verified-URN accounts as linkable and ignores unknown refs", () => {
+    const refMap = new Map([
+      ["A1", { account: acct({ id: "isro", entity_urn: "urn:li:organization:1", urn_verified: true }), evidence: "found" }],
+      ["A2", { account: acct({ id: "nasa", name: "NASA", aliases: [] }), evidence: "found" }],
+    ]);
+    const v = validateMentions([{ ref: "A1", reason: "central" }, { ref: "A2", reason: "x" }, { ref: "A9", reason: "invented" }], refMap, "ISRO tested the engine.");
+    expect(v.map((m) => [m.accountId, m.linkable])).toEqual([["isro", true], ["nasa", false]]);
+  });
+});
+
+describe("crypto & JSON helpers", () => {
+  it("round-trips encrypted tokens and detects tampering", () => {
+    const key = Buffer.alloc(32, 7).toString("base64");
+    const c = encryptSecret("secret-token", key);
+    expect(c).not.toContain("secret-token");
+    expect(decryptSecret(c, key)).toBe("secret-token");
+    const tampered = c.slice(0, -2) + (c.endsWith("A") ? "B" : "A") + c.slice(-1);
+    expect(() => decryptSecret(tampered, key)).toThrow();
+    expect(() => encryptSecret("x", Buffer.alloc(16).toString("base64"))).toThrow();
+  });
+
+  it("content hash ignores trailing whitespace and CRLF differences only", () => {
+    expect(contentHash("a  \r\nb\n")).toBe(contentHash("a\nb"));
+    expect(contentHash("a\nb")).not.toBe(contentHash("a\nc"));
+  });
+
+  it("extracts JSON from fenced or chatty model output", () => {
+    expect(extractJson('```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    expect(extractJson('Sure! Here it is: {"a":{"b":"}"}} trailing')).toEqual({ a: { b: "}" } });
+    expect(() => extractJson("no json here")).toThrow();
+  });
+});

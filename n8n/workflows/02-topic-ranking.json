@@ -1,0 +1,126 @@
+{
+  "name": "LinkedIn Agent – 02 Topic Ranking",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "20 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "924732be-e018-5de5-8d32-099aa090735c",
+      "name": "Schedule – Daily 06:20",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c5e84bf8-bd07-5f80-8ba1-03f79a641a99",
+              "name": "appUrl",
+              "value": "https://your-app.vercel.app",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8a20a295-c657-5e93-91d7-bbd027157006",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/rank",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"limit\": 80, \"assessTop\": 10}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "ac52c720-eac4-543a-8238-09435353d636",
+      "name": "POST /rank",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "content": "## 02 · Topic ranking\nEvery day at **06:20** calls `POST /api/automation/rank` with `{\"limit\": 80, \"assessTop\": 10}`: scores up to 80 newly collected topics and runs a deeper LLM assessment on the top 10 to shortlist the ones worth researching.\n\n**Setup:** set `appUrl` in **Config**, pick the *LinkedIn Agent – Automation Secret* Header Auth credential (`x-automation-secret`) on every HTTP node, then activate.",
+        "height": 280,
+        "width": 700
+      },
+      "id": "60de0d35-154d-5613-97b0-15b3017a85dd",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -20
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule – Daily 06:20": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "POST /rank",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "Asia/Kolkata",
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

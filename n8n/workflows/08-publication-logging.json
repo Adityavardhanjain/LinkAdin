@@ -1,0 +1,452 @@
+{
+  "name": "LinkedIn Agent – 08 Publication Logging & Learning",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 21 * * *"
+            }
+          ]
+        }
+      },
+      "id": "d90f72b7-f4fd-5758-bd24-b5e8399570e8",
+      "name": "Schedule – Daily 21:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 20 * * 0"
+            }
+          ]
+        }
+      },
+      "id": "902be59c-d18d-5161-916c-e116f5eec07c",
+      "name": "Schedule – Weekly Sunday 20:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b3220d38-8b42-5e61-98dd-a6dc45da17bf",
+              "name": "appUrl",
+              "value": "https://your-app.vercel.app",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "182b5b64-25bf-5143-b000-87aeae9bde77",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "1fe3ed4b-a2f3-5eec-9eab-ec2000cf4efc",
+              "leftValue": "={{ $('Schedule – Weekly Sunday 20:00').isExecuted }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2638bbaa-22a6-5ad5-a5d0-2951991d1473",
+      "name": "Weekly learn run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/learn",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "312f9afe-8baa-5547-a519-cad62a4c3e6f",
+      "name": "POST /learn",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        140
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/analytics",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "10c5c937-f23b-5b96-ab6a-730af16a2b31",
+      "name": "POST /analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        460
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "37c1c83e-1425-595e-bb4f-68b017a079b0",
+              "leftValue": "={{ $json.ok !== true || $json.result?.status === 'failed' || ($json.result?.errors ?? []).length > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4a9cb705-7d88-5931-8a01-f3b62e0b97bf",
+      "name": "Analytics errors?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        960,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "agent@example.com",
+        "toEmail": "you@example.com",
+        "subject": "=LinkedIn agent: analytics sync reported errors",
+        "emailFormat": "text",
+        "text": "=Analytics sync did not complete cleanly.\n\n{{ JSON.stringify($json, null, 2) }}",
+        "options": {}
+      },
+      "id": "70fc06c4-2a82-5465-b8ff-9cc75b2ea30c",
+      "name": "Notify analytics errors",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1200,
+        280
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_ME",
+          "name": "SMTP account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/digest",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "a20d0b2a-a726-5c64-b4d2-ec6ecd108fb2",
+      "name": "POST /digest (attention check)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        600
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "934355ec-64cc-5a52-8f1c-be1bada2d286",
+              "leftValue": "={{ $json.result?.needsAttention ?? 0 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "bf46d2e1-2a11-54e6-8c6f-f2d1d31770bb",
+      "name": "Needs attention > 0?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "agent@example.com",
+        "toEmail": "you@example.com",
+        "subject": "=LinkedIn agent: {{ $json.result.needsAttention }} scheduled post(s) need attention",
+        "emailFormat": "text",
+        "text": "={{ $json.result.text }}",
+        "options": {}
+      },
+      "id": "2f124d53-5091-5d6e-b122-f56f467fc1ca",
+      "name": "Notify needs attention",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1440,
+        520
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_ME",
+          "name": "SMTP account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "content": "## 08 · Publication logging & learning\n• **Daily 21:00** → `POST /analytics` syncs LinkedIn post analytics (returns `stats.skipped` if analytics permission isn't enabled — that's fine). Then:\n  – *Analytics errors?* → notification (disabled)\n  – `POST /digest` → *Needs attention > 0?* → notification (disabled) when a scheduled post failed ambiguously and needs a human check.\n• **Weekly Sunday 20:00** → `POST /learn` learns style rules from your edits.\n\nBoth triggers share **Config**; *Weekly learn run?* routes by which trigger fired (`$('…').isExecuted`).\n\n**Setup:** set `appUrl` in **Config**, pick the *LinkedIn Agent – Automation Secret* Header Auth credential (`x-automation-secret`) on every HTTP node, then activate.",
+        "height": 340,
+        "width": 900
+      },
+      "id": "cc85528b-5d62-5b59-962e-4e1e6f661a94",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🔔 Notification (disabled by default)\nThe email node is **disabled**. To enable: add an SMTP credential, set from/to addresses, then right-click → *Activate*.\n\n**Prefer Telegram or Slack?** Replace the email node with a *Telegram → Send Message* or *Slack → Send Message* node and use `{{ $json.result.text / JSON.stringify($json) }}` as the message text (it already contains links to each draft).",
+        "height": 300,
+        "width": 440,
+        "color": 5
+      },
+      "id": "77f8b68a-190e-5afc-ac5a-c0e48778654d",
+      "name": "Notification options",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule – Daily 21:00": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule – Weekly Sunday 20:00": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Weekly learn run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly learn run?": {
+      "main": [
+        [
+          {
+            "node": "POST /learn",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "POST /analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /analytics": {
+      "main": [
+        [
+          {
+            "node": "Analytics errors?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "POST /digest (attention check)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analytics errors?": {
+      "main": [
+        [
+          {
+            "node": "Notify analytics errors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /digest (attention check)": {
+      "main": [
+        [
+          {
+            "node": "Needs attention > 0?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs attention > 0?": {
+      "main": [
+        [
+          {
+            "node": "Notify needs attention",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "Asia/Kolkata",
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

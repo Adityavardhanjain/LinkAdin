@@ -1,0 +1,222 @@
+{
+  "name": "LinkedIn Agent – 06 Draft Delivery",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "e7e0d91d-919d-5951-8401-c69d6dee75b3",
+      "name": "Schedule – Daily 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c221ded3-8864-51db-a2a6-73e54a52e2bf",
+              "name": "appUrl",
+              "value": "https://your-app.vercel.app",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a9929298-aca9-5093-9b2d-e2bcdc622796",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/digest",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "21aa05f7-436d-5cbb-93d6-79eb08f8f375",
+      "name": "POST /digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "fc2db689-c090-5065-9393-e3af6061e3a9",
+              "leftValue": "={{ $json.result?.shouldNotify === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2af6632f-8531-5b23-8d89-78a171dd24c3",
+      "name": "Should notify?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "agent@example.com",
+        "toEmail": "you@example.com",
+        "subject": "=LinkedIn agent: {{ $json.result.pendingDrafts.length }} draft(s) awaiting review",
+        "emailFormat": "text",
+        "text": "={{ $json.result.text }}",
+        "options": {}
+      },
+      "id": "e03a8046-1df4-500b-939d-95737d4ff0dc",
+      "name": "Send digest email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        960,
+        200
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_ME",
+          "name": "SMTP account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "content": "## 06 · Draft delivery\nEvery day at **08:00** calls `POST /api/automation/digest`, which returns `shouldNotify`, `pendingDrafts`, `needsAttention`, `discoveredToday` and a ready-to-send `text`.\n\nDrafts are **already visible in the dashboard** — this workflow only *notifies* you when there is something to review (or a scheduled post needs attention). It publishes nothing.\n\n**Setup:** set `appUrl` in **Config**, pick the *LinkedIn Agent – Automation Secret* Header Auth credential (`x-automation-secret`) on every HTTP node, then activate.",
+        "height": 300,
+        "width": 700
+      },
+      "id": "19759a97-4917-5b78-b283-d282dbc1b72f",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🔔 Notification (disabled by default)\nThe email node is **disabled**. To enable: add an SMTP credential, set from/to addresses, then right-click → *Activate*.\n\n**Prefer Telegram or Slack?** Replace the email node with a *Telegram → Send Message* or *Slack → Send Message* node and use `{{ $json.result.text }}` as the message text (it already contains links to each draft).",
+        "height": 300,
+        "width": 440,
+        "color": 5
+      },
+      "id": "c9b366dd-f429-56a6-ac65-0d7583b26739",
+      "name": "Notification options",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        920,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule – Daily 08:00": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "POST /digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /digest": {
+      "main": [
+        [
+          {
+            "node": "Should notify?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should notify?": {
+      "main": [
+        [
+          {
+            "node": "Send digest email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "Asia/Kolkata",
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

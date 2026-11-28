@@ -1,0 +1,154 @@
+import { contentHash } from "@/lib/crypto";
+import { findSimilarPublished } from "@/server/services/dedup";
+import { composeFinalPost, toLittleText, type ComposeMention } from "./compose";
+import type { CreatePostOutcome } from "./linkedin-client";
+
+/**
+ * Publishing orchestration with injected dependencies so every safety rule is
+ * unit-testable without touching LinkedIn:
+ *  1. Never publish an unapproved draft.
+ *  2. Never publish content that changed after approval (hash check).
+ *  3. Never publish the same content twice (hash + similarity check).
+ *  4. Never blindly retry an ambiguous failure.
+ */
+
+export interface PublishableDraft {
+  id: string;
+  status: string;
+  approved_at: string | null;
+  approved_content_hash: string | null;
+  content: string;
+  topic_id: string | null;
+  pillar_id: string | null;
+  format: string | null;
+  hashtags: string[]; // accepted
+  mentions: (ComposeMention & { verified: boolean })[]; // accepted
+}
+
+export interface ScheduleRow {
+  id: string;
+  draft_id: string;
+  attempts: number;
+}
+
+export interface PublishRepo {
+  getDraft(id: string): Promise<PublishableDraft | null>;
+  findPublishedByHash(hash: string): Promise<{ id: string } | null>;
+  recentPublished(): Promise<{ id: string; content: string }[]>;
+  recordAttempt(a: { scheduleId: string | null; draftId: string; outcome: "success" | "retryable_error" | "permanent_error" | "ambiguous" | "blocked"; httpStatus: number | null; error: string | null; postUrn: string | null }): Promise<void>;
+  updateSchedule(id: string, patch: { status: string; last_error?: string | null; scheduled_for?: string; locked_at?: null }): Promise<void>;
+  updateDraftStatus(id: string, status: string): Promise<void>;
+  insertPublished(p: { draftId: string; topicId: string | null; pillarId: string | null; format: string | null; content: string; hash: string; postUrn: string; postUrl: string }): Promise<void>;
+}
+
+export interface LinkedInGateway {
+  /** Returns a valid token & member URN, or a reason publishing is unavailable. */
+  getAccess(): Promise<{ ok: true; accessToken: string; memberUrn: string } | { ok: false; reason: string }>;
+  createPost(accessToken: string, authorUrn: string, commentary: string): Promise<CreatePostOutcome>;
+  postUrl(urn: string): string;
+}
+
+export type PublishResult =
+  | { status: "published"; postUrn: string }
+  | { status: "blocked"; reason: string }
+  | { status: "retry_scheduled"; reason: string; nextAttemptAt: string }
+  | { status: "failed"; reason: string }
+  | { status: "needs_attention"; reason: string };
+
+export const MAX_ATTEMPTS = 3;
+export const PUBLISHABLE_STATUSES = new Set(["approved", "scheduled", "publishing"]);
+
+/** Validates that a draft may be published right now. Returns the final text + hash. */
+export function checkPublishable(draft: PublishableDraft | null): { ok: true; finalText: string; hash: string } | { ok: false; reason: string } {
+  if (!draft) return { ok: false, reason: "Draft not found" };
+  if (!PUBLISHABLE_STATUSES.has(draft.status) || !draft.approved_at || !draft.approved_content_hash) {
+    return { ok: false, reason: "Draft is not approved — human approval is mandatory" };
+  }
+  const finalText = composeFinalPost(draft.content, draft.hashtags);
+  const hash = contentHash(finalText);
+  if (hash !== draft.approved_content_hash) {
+    return { ok: false, reason: "Content or hashtags changed after approval — re-approve before publishing" };
+  }
+  return { ok: true, finalText, hash };
+}
+
+export async function publishSchedule(
+  schedule: ScheduleRow,
+  deps: { repo: PublishRepo; linkedin: LinkedInGateway; now?: () => Date },
+): Promise<PublishResult> {
+  const { repo, linkedin } = deps;
+  const now = deps.now ?? (() => new Date());
+
+  const draft = await repo.getDraft(schedule.draft_id);
+  const check = checkPublishable(draft);
+  const block = async (reason: string): Promise<PublishResult> => {
+    await repo.recordAttempt({ scheduleId: schedule.id, draftId: schedule.draft_id, outcome: "blocked", httpStatus: null, error: reason, postUrn: null });
+    await repo.updateSchedule(schedule.id, { status: "failed", last_error: reason, locked_at: null });
+    return { status: "blocked", reason };
+  };
+  if (!check.ok) return block(check.reason);
+
+  if (await repo.findPublishedByHash(check.hash)) return block("Identical content has already been published");
+  const similar = findSimilarPublished(check.finalText, await repo.recentPublished(), 0.8);
+  if (similar) return block(`Content is ${Math.round(similar.similarity * 100)}% similar to an already published post`);
+
+  const access = await linkedin.getAccess();
+  if (!access.ok) {
+    await repo.recordAttempt({ scheduleId: schedule.id, draftId: draft!.id, outcome: "blocked", httpStatus: null, error: access.reason, postUrn: null });
+    await repo.updateSchedule(schedule.id, { status: "needs_attention", last_error: access.reason, locked_at: null });
+    return { status: "needs_attention", reason: access.reason };
+  }
+
+  const linkable = draft!.mentions.filter((m) => m.verified);
+  const { commentary } = toLittleText(check.finalText, linkable);
+  await repo.updateDraftStatus(draft!.id, "publishing");
+  const outcome = await linkedin.createPost(access.accessToken, access.memberUrn, commentary);
+
+  switch (outcome.kind) {
+    case "success": {
+      await repo.insertPublished({
+        draftId: draft!.id,
+        topicId: draft!.topic_id,
+        pillarId: draft!.pillar_id,
+        format: draft!.format,
+        content: check.finalText,
+        hash: check.hash,
+        postUrn: outcome.postUrn,
+        postUrl: linkedin.postUrl(outcome.postUrn),
+      });
+      await repo.recordAttempt({ scheduleId: schedule.id, draftId: draft!.id, outcome: "success", httpStatus: outcome.status, error: null, postUrn: outcome.postUrn });
+      await repo.updateSchedule(schedule.id, { status: "published", last_error: null, locked_at: null });
+      await repo.updateDraftStatus(draft!.id, "published");
+      return { status: "published", postUrn: outcome.postUrn };
+    }
+    case "retryable": {
+      await repo.recordAttempt({ scheduleId: schedule.id, draftId: draft!.id, outcome: "retryable_error", httpStatus: outcome.status, error: outcome.error, postUrn: null });
+      if (schedule.attempts >= MAX_ATTEMPTS) {
+        await repo.updateSchedule(schedule.id, { status: "failed", last_error: `Gave up after ${schedule.attempts} attempts: ${outcome.error}`, locked_at: null });
+        await repo.updateDraftStatus(draft!.id, "scheduled");
+        return { status: "failed", reason: outcome.error };
+      }
+      const delaySec = Math.max(outcome.retryAfterSec ?? 0, 300 * 2 ** (schedule.attempts - 1));
+      const next = new Date(now().getTime() + delaySec * 1000).toISOString();
+      await repo.updateSchedule(schedule.id, { status: "scheduled", last_error: outcome.error, scheduled_for: next, locked_at: null });
+      await repo.updateDraftStatus(draft!.id, "scheduled");
+      return { status: "retry_scheduled", reason: outcome.error, nextAttemptAt: next };
+    }
+    case "permanent": {
+      await repo.recordAttempt({ scheduleId: schedule.id, draftId: draft!.id, outcome: "permanent_error", httpStatus: outcome.status, error: outcome.error, postUrn: null });
+      await repo.updateSchedule(schedule.id, { status: "failed", last_error: outcome.error, locked_at: null });
+      await repo.updateDraftStatus(draft!.id, "failed");
+      return { status: "failed", reason: outcome.error };
+    }
+    case "ambiguous": {
+      await repo.recordAttempt({ scheduleId: schedule.id, draftId: draft!.id, outcome: "ambiguous", httpStatus: outcome.status, error: outcome.error, postUrn: null });
+      await repo.updateSchedule(schedule.id, {
+        status: "needs_attention",
+        last_error: `${outcome.error}. Check your LinkedIn profile: if the post exists, mark it as published; otherwise retry.`,
+        locked_at: null,
+      });
+      await repo.updateDraftStatus(draft!.id, "scheduled");
+      return { status: "needs_attention", reason: outcome.error };
+    }
+  }
+}

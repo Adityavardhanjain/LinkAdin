@@ -1,0 +1,140 @@
+{
+  "name": "LinkedIn Agent – 07 Approved Post Publication",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "7b13b235-87e9-53f6-84d8-8c5f3d8a500f",
+      "name": "Schedule – Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "20d626b3-f6b2-523a-803c-8ef3c176934d",
+              "name": "appUrl",
+              "value": "https://your-app.vercel.app",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "67bc549b-ad15-5455-aee9-18cc0f1495f3",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.appUrl }}/api/automation/publish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "ac3e83b4-ae7a-5299-99ae-4cc2a7c5ac3b",
+      "name": "POST /publish",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LinkedIn Agent – Automation Secret"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "content": "## 07 · Approved post publication\nEvery **15 minutes** calls `POST /api/automation/publish`.\n\nIt can **only publish drafts you approved AND scheduled** in the dashboard whose scheduled time has arrived. It **never approves anything** and never touches pending drafts.\n\nResult: `result.stats` = `{claimed, published, blocked, retryScheduled, needsAttention, failed, manualDue, results[]}`.\n\n**Setup:** set `appUrl` in **Config**, pick the *LinkedIn Agent – Automation Secret* Header Auth credential (`x-automation-secret`) on every HTTP node, then activate.",
+        "height": 320,
+        "width": 700
+      },
+      "id": "0ddba31d-5cdc-522b-9a62-4eb48a1afab1",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚠ Retry on fail is OFF (on purpose)\nThe app handles publish safety itself: schedules are claimed atomically (`FOR UPDATE SKIP LOCKED`), duplicates are prevented, and ambiguous failures (e.g. a timeout after LinkedIn may have accepted the post) are moved to **needs attention** instead of being retried. Blind HTTP retries are unnecessary, so keep `retryOnFail` disabled — the next 15-minute run picks up anything legitimately due.",
+        "height": 280,
+        "width": 460,
+        "color": 3
+      },
+      "id": "f9bbfaf3-ced8-5437-909c-990cdb7f0ece",
+      "name": "Why retry is off",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        440,
+        380
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule – Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "POST /publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "Asia/Kolkata",
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

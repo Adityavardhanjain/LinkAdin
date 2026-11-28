@@ -1,0 +1,151 @@
+import "server-only";
+import { getLinkedInConfig } from "@/lib/env";
+import { createAdminClient } from "@/lib/supabase/server";
+import { createPost, postUrlFromUrn } from "@/server/services/publishing/linkedin-client";
+import { publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo, type PublishResult } from "@/server/services/publishing/publisher";
+import { getValidAccessToken } from "@/server/services/publishing/tokens";
+import { RunLogger, type PipelineCtx } from "./context";
+
+/** Loads a draft together with its ACCEPTED hashtags and mentions. */
+export async function loadPublishableDraft(userId: string, draftId: string): Promise<PublishableDraft | null> {
+  const admin = createAdminClient();
+  const { data: d } = await admin.from("drafts").select("*").eq("id", draftId).eq("user_id", userId).maybeSingle();
+  if (!d) return null;
+  const [{ data: tags }, { data: mentions }] = await Promise.all([
+    admin.from("hashtag_suggestions").select("tag, created_at").eq("draft_id", draftId).eq("accepted", true).order("created_at"),
+    admin.from("mention_suggestions").select("accepted, account:account_registry(name, entity_urn, urn_verified)").eq("draft_id", draftId).eq("accepted", true),
+  ]);
+  return {
+    id: d.id,
+    status: d.status,
+    approved_at: d.approved_at,
+    approved_content_hash: d.approved_content_hash,
+    content: d.content,
+    topic_id: d.topic_id,
+    pillar_id: d.pillar_id,
+    format: d.format,
+    hashtags: (tags ?? []).map((t) => t.tag as string),
+    mentions: (mentions ?? [])
+      .map((m) => (Array.isArray(m.account) ? m.account[0] : m.account) as { name: string; entity_urn: string | null; urn_verified: boolean } | null)
+      .filter((a): a is { name: string; entity_urn: string | null; urn_verified: boolean } => !!a)
+      .map((a) => ({ name: a.name, urn: a.entity_urn ?? "", verified: !!(a.urn_verified && a.entity_urn) })),
+  };
+}
+
+export function supabasePublishRepo(userId: string): PublishRepo {
+  const admin = createAdminClient();
+  return {
+    getDraft: (id) => loadPublishableDraft(userId, id),
+    async findPublishedByHash(hash) {
+      const { data } = await admin.from("published_posts").select("id").eq("user_id", userId).eq("content_hash", hash).maybeSingle();
+      return data ? { id: data.id as string } : null;
+    },
+    async recentPublished() {
+      const { data } = await admin.from("published_posts").select("id, content").eq("user_id", userId).order("published_at", { ascending: false }).limit(50);
+      return (data ?? []) as { id: string; content: string }[];
+    },
+    async recordAttempt(a) {
+      await admin.from("publish_attempts").insert({
+        user_id: userId,
+        schedule_id: a.scheduleId,
+        draft_id: a.draftId,
+        outcome: a.outcome,
+        http_status: a.httpStatus,
+        error: a.error?.slice(0, 2000) ?? null,
+        linkedin_post_urn: a.postUrn,
+      });
+    },
+    async updateSchedule(id, patch) {
+      await admin.from("publishing_schedule").update(patch).eq("id", id).eq("user_id", userId);
+    },
+    async updateDraftStatus(id, status) {
+      await admin.from("drafts").update({ status }).eq("id", id).eq("user_id", userId);
+    },
+    async insertPublished(p) {
+      const { error } = await admin.from("published_posts").insert({
+        user_id: userId,
+        draft_id: p.draftId,
+        topic_id: p.topicId,
+        pillar_id: p.pillarId,
+        format: p.format,
+        content: p.content,
+        content_hash: p.hash,
+        method: "api",
+        linkedin_post_urn: p.postUrn,
+        post_url: p.postUrl,
+      });
+      // The post exists on LinkedIn at this point; a DB error must not trigger a re-publish.
+      if (error) console.error(`[publish] post ${p.postUrn} created but logging failed: ${error.message}`);
+    },
+  };
+}
+
+export function linkedInGateway(userId: string): LinkedInGateway {
+  return {
+    async getAccess() {
+      const access = await getValidAccessToken(userId);
+      if (!access.ok) return access;
+      if (access.scopes.length && !access.scopes.includes("w_member_social")) {
+        return { ok: false, reason: "Connected LinkedIn token lacks the w_member_social scope (add the 'Share on LinkedIn' product and reconnect)" };
+      }
+      return { ok: true, accessToken: access.accessToken, memberUrn: access.memberUrn };
+    },
+    createPost: (accessToken, authorUrn, commentary) =>
+      createPost({ accessToken, apiVersion: getLinkedInConfig().apiVersion, authorUrn, commentary }),
+    postUrl: postUrlFromUrn,
+  };
+}
+
+/**
+ * Stage 7 — Publish approved posts whose scheduled time has arrived.
+ * Rows are claimed atomically (FOR UPDATE SKIP LOCKED), so overlapping runs
+ * can never publish the same schedule twice.
+ */
+export async function runPublishDue(ctx: PipelineCtx) {
+  const run = await RunLogger.start(ctx, "publish");
+  const admin = createAdminClient();
+
+  // Release stale locks (a run that crashed mid-publish) into needs_attention — never auto-retry them.
+  await admin
+    .from("publishing_schedule")
+    .update({ status: "needs_attention", last_error: "A previous publishing run was interrupted. Check LinkedIn before retrying.", locked_at: null })
+    .eq("user_id", ctx.userId)
+    .eq("status", "publishing")
+    .lt("locked_at", new Date(Date.now() - 15 * 60_000).toISOString());
+
+  const { data: claimed, error } = await admin.rpc("claim_due_schedules", { p_user_id: ctx.userId, p_limit: 3 });
+  if (error) {
+    run.error(error.message, "Claim due schedules");
+    return run.finish({}, { failed: true });
+  }
+  const repo = supabasePublishRepo(ctx.userId);
+  const gateway = linkedInGateway(ctx.userId);
+  const results: { scheduleId: string; result: PublishResult }[] = [];
+  for (const s of (claimed ?? []) as { id: string; draft_id: string; attempts: number }[]) {
+    try {
+      results.push({ scheduleId: s.id, result: await publishSchedule(s, { repo, linkedin: gateway }) });
+    } catch (e) {
+      run.error(e, `Publish schedule ${s.id}`);
+      await admin.from("publishing_schedule").update({ status: "needs_attention", last_error: `Unexpected error: ${(e as Error).message}`, locked_at: null }).eq("id", s.id);
+    }
+  }
+
+  const { data: manualDue } = await admin
+    .from("publishing_schedule")
+    .select("id, draft_id, scheduled_for")
+    .eq("user_id", ctx.userId)
+    .eq("status", "scheduled")
+    .eq("method", "manual")
+    .lte("scheduled_for", new Date().toISOString());
+
+  return run.finish({
+    claimed: (claimed ?? []).length,
+    published: results.filter((r) => r.result.status === "published").length,
+    blocked: results.filter((r) => r.result.status === "blocked").length,
+    retryScheduled: results.filter((r) => r.result.status === "retry_scheduled").length,
+    needsAttention: results.filter((r) => r.result.status === "needs_attention").length,
+    failed: results.filter((r) => r.result.status === "failed").length,
+    manualDue: (manualDue ?? []).length,
+    results: results.map((r) => ({ scheduleId: r.scheduleId, ...r.result })),
+  });
+}

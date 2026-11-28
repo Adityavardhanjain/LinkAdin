@@ -1,0 +1,109 @@
+import "server-only";
+import { getLlmConfig, type LlmConfig } from "@/lib/env";
+import { fetchWithTimeout } from "@/lib/http";
+import { withJson } from "./json";
+import { LlmError, type CompletionRequest, type CompletionResult, type LlmClient } from "./types";
+
+function pickModel(cfg: LlmConfig, purpose: CompletionRequest["purpose"]): string {
+  if (purpose === "writer") return cfg.writerModel;
+  if (purpose === "evaluator") return cfg.evaluatorModel;
+  return cfg.model;
+}
+
+async function postJson(url: string, headers: Record<string, string>, body: unknown, timeoutMs: number) {
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      timeoutMs,
+    });
+  } catch (e) {
+    throw new LlmError(`LLM request failed: ${e instanceof Error ? e.message : String(e)}`, undefined, true);
+  }
+  const text = await res.text();
+  if (!res.ok) {
+    // Never echo request headers (API key) — only the provider's error body.
+    throw new LlmError(`LLM provider returned ${res.status}: ${text.slice(0, 600)}`, res.status, res.status === 429 || res.status >= 500);
+  }
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    throw new LlmError("LLM provider returned non-JSON response");
+  }
+}
+
+async function openAiComplete(cfg: LlmConfig, req: CompletionRequest): Promise<CompletionResult> {
+  const model = pickModel(cfg, req.purpose);
+  const base = (cfg.provider === "openai" ? "https://api.openai.com/v1" : cfg.baseUrl!).replace(/\/$/, "");
+  const body: Record<string, unknown> = {
+    model,
+    messages: [{ role: "system", content: req.system }, ...req.messages],
+  };
+  if (req.maxTokens) body.max_completion_tokens = req.maxTokens;
+  if (cfg.supportsTemperature && req.temperature !== undefined) body.temperature = req.temperature;
+  if (req.json) body.response_format = { type: "json_object" };
+  const headers: Record<string, string> = cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {};
+  const data = await postJson(`${base}/chat/completions`, headers, body, cfg.timeoutMs);
+  const choices = data.choices as { message?: { content?: string } }[] | undefined;
+  const text = choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text.trim()) throw new LlmError("Empty completion from provider");
+  return { text, model, provider: cfg.provider };
+}
+
+async function anthropicComplete(cfg: LlmConfig, req: CompletionRequest): Promise<CompletionResult> {
+  const model = pickModel(cfg, req.purpose);
+  const body: Record<string, unknown> = {
+    model,
+    max_tokens: req.maxTokens ?? 4096,
+    system: req.json ? `${req.system}\n\nRespond with a single valid JSON object and nothing else.` : req.system,
+    messages: req.messages,
+  };
+  if (cfg.supportsTemperature && req.temperature !== undefined) body.temperature = req.temperature;
+  const data = await postJson(
+    "https://api.anthropic.com/v1/messages",
+    { "x-api-key": cfg.apiKey, "anthropic-version": "2023-06-01" },
+    body,
+    cfg.timeoutMs,
+  );
+  const content = data.content as { type: string; text?: string }[] | undefined;
+  const text = content?.filter((c) => c.type === "text").map((c) => c.text ?? "").join("");
+  if (!text?.trim()) throw new LlmError("Empty completion from provider");
+  return { text, model, provider: cfg.provider };
+}
+
+async function geminiComplete(cfg: LlmConfig, req: CompletionRequest): Promise<CompletionResult> {
+  const model = pickModel(cfg, req.purpose);
+  const generationConfig: Record<string, unknown> = {};
+  if (req.maxTokens) generationConfig.maxOutputTokens = req.maxTokens;
+  if (cfg.supportsTemperature && req.temperature !== undefined) generationConfig.temperature = req.temperature;
+  if (req.json) generationConfig.responseMimeType = "application/json";
+  const body = {
+    systemInstruction: { parts: [{ text: req.system }] },
+    contents: req.messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+    generationConfig,
+  };
+  const data = await postJson(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    { "x-goog-api-key": cfg.apiKey },
+    body,
+    cfg.timeoutMs,
+  );
+  const candidates = data.candidates as { content?: { parts?: { text?: string }[] } }[] | undefined;
+  const text = candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("");
+  if (!text?.trim()) throw new LlmError("Empty completion from provider");
+  return { text, model, provider: cfg.provider };
+}
+
+let cached: LlmClient | null = null;
+
+/** Returns the configured LLM client. Throws ConfigError if not configured. */
+export function getLlm(): LlmClient {
+  if (cached) return cached;
+  const cfg = getLlmConfig();
+  const impl =
+    cfg.provider === "anthropic" ? anthropicComplete : cfg.provider === "gemini" ? geminiComplete : openAiComplete;
+  cached = withJson((req) => impl(cfg, req));
+  return cached;
+}

@@ -1,0 +1,95 @@
+import { normalizeWhitespace } from "@/lib/text";
+
+/**
+ * Lightweight, dependency-free HTML → text extraction for source pages.
+ * Prefers <article>/<main>; strips scripts, navigation and boilerplate.
+ */
+
+const ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—",
+  hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", copy: "©", reg: "®", trade: "™",
+};
+
+export function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === "#") {
+      const code = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : m;
+    }
+    return ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
+export function htmlToText(html: string): string {
+  const stripped = html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|iframe|template|form)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/blockquote|\/section|\/article)[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+  return decodeEntities(stripped)
+    .split("\n")
+    .map((l) => normalizeWhitespace(l))
+    .filter(Boolean)
+    .join("\n");
+}
+
+function firstMatch(html: string, re: RegExp): string | null {
+  const m = html.match(re);
+  return m ? decodeEntities(m[1]).trim() : null;
+}
+
+function meta(html: string, names: string[]): string | null {
+  for (const n of names) {
+    const re1 = new RegExp(`<meta[^>]+(?:name|property)=["']${n}["'][^>]*content=["']([^"']*)["']`, "i");
+    const re2 = new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*(?:name|property)=["']${n}["']`, "i");
+    const v = firstMatch(html, re1) ?? firstMatch(html, re2);
+    if (v) return v;
+  }
+  return null;
+}
+
+export interface ExtractedPage {
+  title: string | null;
+  description: string | null;
+  publishedAt: string | null;
+  text: string;
+  links: { url: string; text: string }[];
+}
+
+export function extractPage(html: string, baseUrl: string, maxChars = 24000): ExtractedPage {
+  const region =
+    html.match(/<article[\s\S]*?<\/article>/i)?.[0] ??
+    html.match(/<main[\s\S]*?<\/main>/i)?.[0] ??
+    html.match(/<body[\s\S]*?<\/body>/i)?.[0] ??
+    html;
+  const cleanedRegion = region.replace(/<(nav|header|footer|aside)[\s\S]*?<\/\1>/gi, " ");
+  const text = htmlToText(cleanedRegion).slice(0, maxChars);
+
+  const links: { url: string; text: string }[] = [];
+  const seen = new Set<string>();
+  for (const m of cleanedRegion.matchAll(/<a\s[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    try {
+      const abs = new URL(decodeEntities(m[1]), baseUrl).toString();
+      if (!/^https?:/.test(abs) || seen.has(abs)) continue;
+      seen.add(abs);
+      links.push({ url: abs, text: normalizeWhitespace(htmlToText(m[2])).slice(0, 200) });
+    } catch {
+      // ignore malformed hrefs
+    }
+  }
+
+  const published = meta(html, ["article:published_time", "citation_publication_date", "citation_date", "date", "dc.date"]);
+  let publishedAt: string | null = null;
+  if (published) {
+    const d = new Date(published);
+    publishedAt = Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+
+  return {
+    title: meta(html, ["og:title", "citation_title", "twitter:title"]) ?? firstMatch(html, /<title[^>]*>([\s\S]*?)<\/title>/i),
+    description: meta(html, ["description", "og:description", "twitter:description"]),
+    publishedAt,
+    text,
+    links: links.slice(0, 300),
+  };
+}

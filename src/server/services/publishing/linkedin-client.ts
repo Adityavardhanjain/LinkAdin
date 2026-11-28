@@ -1,0 +1,189 @@
+import type { LinkedInConfig } from "@/lib/env";
+
+/**
+ * Official LinkedIn API client (no browser automation, ever).
+ * - OAuth 2.0 authorization code flow: https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow
+ * - Member identity (OpenID Connect userinfo): GET https://api.linkedin.com/v2/userinfo
+ * - Posts API: POST https://api.linkedin.com/rest/posts (headers LinkedIn-Version, X-Restli-Protocol-Version: 2.0.0)
+ * - Member post analytics: GET https://api.linkedin.com/rest/memberCreatorPostAnalytics (requires r_member_postAnalytics)
+ */
+
+const AUTH_URL = "https://www.linkedin.com/oauth/v2/authorization";
+const TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
+const USERINFO_URL = "https://api.linkedin.com/v2/userinfo";
+const POSTS_URL = "https://api.linkedin.com/rest/posts";
+const ANALYTICS_URL = "https://api.linkedin.com/rest/memberCreatorPostAnalytics";
+
+export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+
+export function buildAuthorizationUrl(cfg: Pick<LinkedInConfig, "clientId" | "redirectUri" | "scopes">, state: string): string {
+  const params = new URLSearchParams({
+    response_type: "code",
+    client_id: cfg.clientId,
+    redirect_uri: cfg.redirectUri,
+    state,
+    scope: cfg.scopes.join(" "),
+  });
+  return `${AUTH_URL}?${params}`;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  expires_in: number;
+  refresh_token?: string;
+  refresh_token_expires_in?: number;
+  scope?: string;
+}
+
+async function tokenRequest(fetchImpl: FetchLike, body: URLSearchParams): Promise<TokenResponse> {
+  const res = await fetchImpl(TOKEN_URL, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`LinkedIn token endpoint returned ${res.status}: ${text.slice(0, 300)}`);
+  const data = JSON.parse(text) as TokenResponse;
+  if (!data.access_token) throw new Error("LinkedIn token response missing access_token");
+  return data;
+}
+
+export function exchangeCode(cfg: LinkedInConfig, code: string, fetchImpl: FetchLike = fetch): Promise<TokenResponse> {
+  return tokenRequest(
+    fetchImpl,
+    new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: cfg.redirectUri,
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+    }),
+  );
+}
+
+/** Programmatic refresh tokens are only issued to some LinkedIn apps; callers must handle their absence. */
+export function refreshAccessToken(cfg: LinkedInConfig, refreshToken: string, fetchImpl: FetchLike = fetch): Promise<TokenResponse> {
+  return tokenRequest(
+    fetchImpl,
+    new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+    }),
+  );
+}
+
+export interface MemberIdentity {
+  sub: string;
+  name: string | null;
+  memberUrn: string;
+}
+
+export async function getMemberIdentity(accessToken: string, fetchImpl: FetchLike = fetch): Promise<MemberIdentity> {
+  const res = await fetchImpl(USERINFO_URL, { headers: { authorization: `Bearer ${accessToken}` } });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`LinkedIn userinfo returned ${res.status}: ${text.slice(0, 300)}`);
+  const data = JSON.parse(text) as { sub?: string; name?: string };
+  if (!data.sub) throw new Error("LinkedIn userinfo response missing 'sub'");
+  return { sub: data.sub, name: data.name ?? null, memberUrn: `urn:li:person:${data.sub}` };
+}
+
+export type CreatePostOutcome =
+  | { kind: "success"; postUrn: string; status: number }
+  | { kind: "retryable"; status: number | null; error: string; retryAfterSec?: number }
+  | { kind: "permanent"; status: number; error: string }
+  | { kind: "ambiguous"; status: number | null; error: string };
+
+export function buildPostPayload(authorUrn: string, commentary: string) {
+  return {
+    author: authorUrn,
+    commentary,
+    visibility: "PUBLIC",
+    distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
+    lifecycleState: "PUBLISHED",
+    isReshareDisabledByAuthor: false,
+  };
+}
+
+/**
+ * Creates a post. Classifies failures so the caller never blindly retries a
+ * request that may already have succeeded (LinkedIn offers no idempotency key):
+ * - 429 / 409 / connection refused → retryable (request was not applied)
+ * - 400 / 401 / 403 / 422 → permanent (fix config/content, then re-approve)
+ * - 5xx / timeouts / unreadable responses → ambiguous (post MAY exist; human must check)
+ */
+export async function createPost(
+  opts: { accessToken: string; apiVersion: string; authorUrn: string; commentary: string; timeoutMs?: number },
+  fetchImpl: FetchLike = fetch,
+): Promise<CreatePostOutcome> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 20000);
+  let res: Response;
+  try {
+    res = await fetchImpl(POSTS_URL, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${opts.accessToken}`,
+        "content-type": "application/json",
+        "LinkedIn-Version": opts.apiVersion,
+        "X-Restli-Protocol-Version": "2.0.0",
+      },
+      body: JSON.stringify(buildPostPayload(opts.authorUrn, opts.commentary)),
+      signal: controller.signal,
+    });
+  } catch (e) {
+    const err = e as { name?: string; cause?: { code?: string }; message?: string };
+    const code = err.cause?.code ?? "";
+    if (["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ECONNRESET_BEFORE_SEND"].includes(code)) {
+      return { kind: "retryable", status: null, error: `Network error before request was sent (${code})` };
+    }
+    return { kind: "ambiguous", status: null, error: err.name === "AbortError" ? "Request timed out — the post may or may not have been created" : `Network error: ${err.message ?? String(e)}` };
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const body = await res.text().catch(() => "");
+  if (res.status === 201) {
+    const urn = res.headers.get("x-restli-id") ?? res.headers.get("x-linkedin-id");
+    if (!urn) return { kind: "ambiguous", status: 201, error: "LinkedIn returned 201 without a post id header" };
+    return { kind: "success", postUrn: urn, status: 201 };
+  }
+  const msg = `LinkedIn ${res.status}: ${body.slice(0, 500)}`;
+  if (res.status === 429 || res.status === 409) {
+    const ra = Number(res.headers.get("retry-after"));
+    return { kind: "retryable", status: res.status, error: msg, retryAfterSec: Number.isFinite(ra) && ra > 0 ? ra : undefined };
+  }
+  if (res.status >= 500) return { kind: "ambiguous", status: res.status, error: msg };
+  return { kind: "permanent", status: res.status, error: msg };
+}
+
+/** Public URL for a post URN (feed/update/{urn} is LinkedIn's canonical permalink form). */
+export function postUrlFromUrn(urn: string): string {
+  return `https://www.linkedin.com/feed/update/${urn}/`;
+}
+
+export type AnalyticsMetric = "IMPRESSION" | "MEMBERS_REACHED" | "RESHARE" | "REACTION" | "COMMENT" | "PROFILE_VIEW_FROM_CONTENT";
+
+/** Single-post lifetime totals via memberCreatorPostAnalytics (entity finder). */
+export async function getPostMetric(
+  opts: { accessToken: string; apiVersion: string; postUrn: string; metric: AnalyticsMetric },
+  fetchImpl: FetchLike = fetch,
+): Promise<number | null> {
+  const kind = opts.postUrn.startsWith("urn:li:ugcPost:") ? "ugc" : "share";
+  const entity = `(${kind}:${encodeURIComponent(opts.postUrn)})`;
+  const url = `${ANALYTICS_URL}?q=entity&entity=${entity}&queryType=${opts.metric}&aggregation=TOTAL`;
+  const res = await fetchImpl(url, {
+    headers: {
+      authorization: `Bearer ${opts.accessToken}`,
+      "LinkedIn-Version": opts.apiVersion,
+      "X-Restli-Protocol-Version": "2.0.0",
+    },
+  });
+  const text = await res.text();
+  if (res.status === 403) throw new Error("Analytics access denied — r_member_postAnalytics not granted");
+  if (!res.ok) throw new Error(`LinkedIn analytics ${res.status}: ${text.slice(0, 300)}`);
+  const data = JSON.parse(text) as { elements?: { count?: number }[] };
+  if (!data.elements?.length) return null;
+  return data.elements.reduce((acc, e) => acc + (typeof e.count === "number" ? e.count : 0), 0);
+}

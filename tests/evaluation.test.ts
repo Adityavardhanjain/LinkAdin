@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import { aggregateEvaluation, llmEvaluationSchema, type LlmEvaluation } from "@/server/services/verification/evaluate";
+import { blockingFindings, runRuleChecks, type RuleContext } from "@/server/services/verification/rules";
+import { DEFAULT_STYLE } from "@/server/defaults";
+
+const ctx: RuleContext = {
+  style: { avoid_phrases: DEFAULT_STYLE.avoid_phrases, emoji_policy: "none_or_one", max_length: 1800 },
+  allowedUrls: ["https://arxiv.org/abs/2411.01234", "https://example.org/blog/post"],
+  authorContext: "",
+};
+
+const GOOD_POST = `A 2-bit quantized model that loses less than a point on long-context retrieval is a stronger result than it first sounds.
+
+The authors report that their method keeps per-channel scales in higher precision while quantizing everything else, and that this is what preserves accuracy on retrieval-heavy tasks. The interesting part is not the compression ratio itself but where the errors go: most of the degradation they measure shows up in arithmetic reasoning, not retrieval.
+
+That asymmetry suggests the usual single-number "accuracy drop" framing hides the real trade-off. If you serve a retrieval-heavy workload, aggressive quantization may be close to free; if you serve maths tutoring, it probably is not. It is also a preprint, and the benchmarks are the authors' own.
+
+The question worth watching is whether the same asymmetry holds once someone reproduces it on independent long-context suites.
+
+Source: https://arxiv.org/abs/2411.01234`;
+
+describe("runRuleChecks", () => {
+  it("passes a clean, well-formed post with no blocking findings", () => {
+    const f = runRuleChecks(GOOD_POST, ctx);
+    expect(blockingFindings(f)).toEqual([]);
+    expect(f.filter((x) => x.severity === "warn")).toEqual([]);
+  });
+
+  it("flags avoided phrases, generic openers and generic closing questions", () => {
+    const post = `In today's fast-paced world, this paper is a game-changer for inference.\n\n${GOOD_POST.split("\n\n").slice(1, 3).join("\n\n")}\n\nWhat do you think?`;
+    const rules = runRuleChecks(post, ctx).map((f) => f.rule);
+    expect(rules).toContain("avoid_phrase");
+    expect(rules).toContain("generic_opening");
+    expect(rules).toContain("generic_closing");
+  });
+
+  it("blocks fabricated first-person experience when no personal context exists", () => {
+    const post = GOOD_POST.replace("The authors report", "I tested this last week and the authors report");
+    const f = runRuleChecks(post, ctx).find((x) => x.rule === "personal_claim");
+    expect(f?.severity).toBe("block");
+  });
+
+  it("only warns about first-person claims when the author supplied personal context", () => {
+    const post = GOOD_POST.replace("The authors report", "In my experience the authors report");
+    const f = runRuleChecks(post, { ...ctx, authorContext: "I run inference infrastructure for a small startup." }).find((x) => x.rule === "personal_claim");
+    expect(f?.severity).toBe("warn");
+  });
+
+  it("allows first-person opinions that are not experience claims", () => {
+    const post = GOOD_POST.replace("That asymmetry suggests", "I suspect this asymmetry suggests");
+    expect(runRuleChecks(post, ctx).find((x) => x.rule === "personal_claim")).toBeUndefined();
+  });
+
+  it("blocks URLs that are not dossier sources (no fabricated citations)", () => {
+    const post = GOOD_POST.replace("Source: https://arxiv.org/abs/2411.01234", "Source: https://arxiv.org/abs/9999.99999");
+    const f = runRuleChecks(post, ctx).find((x) => x.rule === "unknown_url");
+    expect(f?.severity).toBe("block");
+    // Same paper via a different URL form is fine
+    const ok = GOOD_POST.replace("https://arxiv.org/abs/2411.01234", "https://arxiv.org/pdf/2411.01234v2");
+    expect(runRuleChecks(ok, ctx).find((x) => x.rule === "unknown_url")).toBeUndefined();
+  });
+
+  it("blocks secrets, emails and confidentiality language", () => {
+    const withKey = GOOD_POST.replace("It is also a preprint", "Use key sk-abcdefghijklmnopqrstuvwx to try it. It is also a preprint");
+    const withEmail = GOOD_POST.replace("It is also a preprint", "Email jane.doe@corp.com for access. It is also a preprint");
+    const withNda = GOOD_POST.replace("It is also a preprint", "This is still under NDA at my employer. It is also a preprint");
+    for (const p of [withKey, withEmail, withNda]) {
+      expect(runRuleChecks(p, ctx).some((f) => f.rule === "sensitive_info" && f.severity === "block")).toBe(true);
+    }
+  });
+
+  it("blocks posts over LinkedIn's 3,000 character limit", () => {
+    const long = GOOD_POST + "\n\n" + "More analysis. ".repeat(250);
+    expect(runRuleChecks(long, ctx).find((f) => f.rule === "length_limit")?.severity).toBe("block");
+  });
+
+  it("warns on emoji overuse, bullet-heavy formatting, markdown and plain-text @mentions", () => {
+    const post = `${GOOD_POST.split("\n\n")[0]} 🚀🔥\n\n- one\n- two\n- three\n- four\n\n**Bold** claim and thanks to @OpenAI\n\n${GOOD_POST.split("\n\n").slice(1).join("\n\n")}`;
+    const rules = runRuleChecks(post, ctx).map((f) => f.rule);
+    expect(rules).toEqual(expect.arrayContaining(["emoji", "bullets", "markdown", "plain_mention"]));
+  });
+});
+
+function llm(overrides: Partial<LlmEvaluation> = {}): LlmEvaluation {
+  return llmEvaluationSchema.parse({
+    claim_checks: [
+      { claim: "2-bit model loses less than a point on long-context retrieval", verdict: "supported", source_id: "S1", note: "" },
+      { claim: "Degradation concentrates in arithmetic reasoning", verdict: "supported", source_id: "S1", note: "" },
+      { claim: "Aggressive quantization may be close to free for retrieval workloads", verdict: "opinion", source_id: null, note: "" },
+    ],
+    scores: { factual_support: 92, interpretation: 88, value_add: 86, style_match: 85, originality: 80, clarity: 88 },
+    fabricated_experience: { present: false, excerpts: [] },
+    sensitive_information: { present: false, excerpts: [] },
+    is_mere_summary: false,
+    issues: [],
+    suggested_fixes: [],
+    ...overrides,
+  });
+}
+
+describe("aggregateEvaluation", () => {
+  it("passes a well-supported, original draft", () => {
+    const r = aggregateEvaluation({ llm: llm(), rules: [], threshold: 80, similarPublished: null });
+    expect(r.passed).toBe(true);
+    expect(r.overall).toBeGreaterThanOrEqual(80);
+    expect(r.gateFailures).toEqual([]);
+  });
+
+  it("fails on any unsupported or contradicted claim, regardless of other scores", () => {
+    const r = aggregateEvaluation({
+      llm: llm({
+        claim_checks: [
+          { claim: "Supported claim", verdict: "supported", source_id: "S1", note: "" },
+          { claim: "The model beats GPT-5 on every benchmark", verdict: "unsupported", source_id: null, note: "Not in sources" },
+        ],
+        scores: { factual_support: 99, interpretation: 99, value_add: 99, style_match: 99, originality: 99, clarity: 99 },
+      }),
+      rules: [],
+      threshold: 80,
+      similarPublished: null,
+    });
+    expect(r.passed).toBe(false);
+    expect(r.gateFailures).toContain("unsupported_claims");
+    // Factual support is capped by the share of supported claims
+    expect(r.breakdown.factual_support).toBeLessThanOrEqual(50);
+  });
+
+  it("fails on fabricated experience or sensitive information", () => {
+    expect(aggregateEvaluation({ llm: llm({ fabricated_experience: { present: true, excerpts: ["I benchmarked this"] } }), rules: [], threshold: 80, similarPublished: null }).gateFailures).toContain("fabricated_experience");
+    expect(aggregateEvaluation({ llm: llm({ sensitive_information: { present: true, excerpts: ["internal roadmap"] } }), rules: [], threshold: 80, similarPublished: null }).gateFailures).toContain("sensitive_information");
+  });
+
+  it("honours deterministic blocking rules even if the LLM misses them", () => {
+    const r = aggregateEvaluation({ llm: llm(), rules: [{ rule: "personal_claim", severity: "block", message: "fabricated" }, { rule: "unknown_url", severity: "block", message: "url" }], threshold: 80, similarPublished: null });
+    expect(r.gateFailures).toEqual(expect.arrayContaining(["fabricated_experience", "rule_block"]));
+    expect(r.passed).toBe(false);
+  });
+
+  it("fails drafts that merely summarise or repeat a published post", () => {
+    expect(aggregateEvaluation({ llm: llm({ is_mere_summary: true }), rules: [], threshold: 80, similarPublished: null }).gateFailures).toContain("mere_summary");
+    expect(aggregateEvaluation({ llm: llm(), rules: [], threshold: 80, similarPublished: { id: "p1", similarity: 0.6 } }).gateFailures).toContain("duplicate_content");
+  });
+
+  it("caps the style score when deterministic style warnings are present", () => {
+    const warns = ["avoid_phrase", "generic_opening", "generic_closing"].map((rule) => ({ rule, severity: "warn" as const, message: rule }));
+    const r = aggregateEvaluation({ llm: llm(), rules: warns, threshold: 80, similarPublished: null });
+    expect(r.breakdown.style_match).toBeLessThanOrEqual(76);
+  });
+
+  it("fails below the quality threshold even when every gate passes", () => {
+    const r = aggregateEvaluation({
+      llm: llm({ scores: { factual_support: 90, interpretation: 60, value_add: 55, style_match: 60, originality: 50, clarity: 60 } }),
+      rules: [],
+      threshold: 80,
+      similarPublished: null,
+    });
+    expect(r.gateFailures).toEqual(["below_threshold"]);
+  });
+});
