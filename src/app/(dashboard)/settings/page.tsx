@@ -3,7 +3,7 @@ import { getLinkedInConfig, isLinkedInConfigured, isLlmConfigured } from "@/lib/
 import { daysUntil, formatDate } from "@/lib/dates";
 import type { UserPreferences } from "@/lib/types";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Badge, Card, CardBody, CardHeader, Field, Input, LinkButton, Notice, PageHeader } from "@/components/ui";
+import { Badge, buttonClass, Card, CardBody, CardHeader, Field, Input, Notice, PageHeader } from "@/components/ui";
 import { disconnectLinkedInAction, updateCadenceAction, updateScoringAction } from "@/app/actions/settings";
 import { DIMENSIONS, normalizeWeights } from "@/server/services/scoring";
 import { getConnectionStatus } from "@/server/services/publishing/tokens";
@@ -55,7 +55,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <Badge tone={conn.canReadAnalytics ? "good" : "neutral"}>{conn.canReadAnalytics ? "analytics available" : "analytics unavailable"}</Badge>
                 </div>
                 <div className="flex gap-2 pt-2">
-                  <LinkButton href="/api/linkedin/connect" size="sm">Reconnect</LinkButton>
+                  <a href="/api/linkedin/connect" className={buttonClass("secondary", "sm")}>Reconnect</a>
                   <ActionForm action={disconnectLinkedInAction}>
                     <SubmitButton size="sm" variant="danger" confirm="Disconnect LinkedIn and delete stored tokens?">Disconnect</SubmitButton>
                   </ActionForm>
@@ -64,7 +64,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             ) : (
               <div className="space-y-2">
                 <p className="text-ink-soft">Configured (API version {liVersion}, scopes: {liScopes.join(" ")}). Not connected yet.</p>
-                <LinkButton href="/api/linkedin/connect" variant="primary" size="sm">Connect LinkedIn</LinkButton>
+                <a href="/api/linkedin/connect" className={buttonClass("primary", "sm")}>Connect LinkedIn</a>
               </div>
             )}
             <p className="text-xs text-ink-faint">Human approval is mandatory and cannot be disabled. The publishing workflow only processes drafts you approved and scheduled, and refuses any whose text changed after approval.</p>
