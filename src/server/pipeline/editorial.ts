@@ -53,6 +53,15 @@ export async function saveDraftEdit(ctx: PipelineCtx, draftId: string, content: 
   return { changed: true };
 }
 
+export async function saveDraftImage(ctx: PipelineCtx, draftId: string, imageUrl: string | null, imageAlt: string | null) {
+  await assertEditable(ctx, draftId);
+  const url = imageUrl?.trim() || null;
+  if (url && !/^https?:\/\/\S+$/i.test(url)) throw new Error("Image URL must start with http:// or https://.");
+  const alt = imageAlt?.trim().slice(0, 120) || null;
+  const { error } = await ctx.db.from("drafts").update({ image_url: url, image_alt: alt }).eq("id", draftId).eq("user_id", ctx.userId);
+  if (error) throw new Error(error.message);
+}
+
 export async function approveDraft(ctx: PipelineCtx, draftId: string, opts: { acknowledgeQa?: boolean } = {}) {
   const draft = await getDraft(ctx, draftId);
   if (!["pending_review", "qa_failed", "failed"].includes(draft.status)) throw new Error(`Cannot approve a draft with status "${draft.status}".`);

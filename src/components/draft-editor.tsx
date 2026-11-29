@@ -13,6 +13,8 @@ export function DraftEditor({
   content,
   hashtags,
   mentionNames,
+  imageUrl,
+  imageAlt,
   editable,
   maxLength,
 }: {
@@ -20,6 +22,8 @@ export function DraftEditor({
   content: string;
   hashtags: string[];
   mentionNames: string[];
+  imageUrl?: string | null;
+  imageAlt?: string | null;
   editable: boolean;
   maxLength: number;
 }) {
@@ -78,6 +82,12 @@ export function DraftEditor({
                 </div>
               </div>
               <PreviewText text={final} mentions={mentionNames} />
+              {imageUrl && (
+                <div className="mt-3 overflow-hidden rounded-md border border-line bg-stone-50">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- external source image URL */}
+                  <img src={imageUrl} alt={imageAlt ?? "Post image"} className="max-h-80 w-full object-contain" />
+                </div>
+              )}
             </div>
           </div>
         </>

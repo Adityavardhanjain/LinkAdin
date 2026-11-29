@@ -86,6 +86,8 @@ export async function buildDossier(ctx: PipelineCtx, topicId: string) {
       fetched: primaryText.length > 0,
       published_at: topic.published_at ?? primaryDoc.publishedAt,
       excerpt: primaryText,
+      image_url: primaryDoc.imageUrl ?? null,
+      image_alt: primaryDoc.imageAlt ?? null,
     });
 
     // Primary artifacts linked from the page (paper, repo, official release).
@@ -94,7 +96,7 @@ export async function buildDossier(ctx: PipelineCtx, topicId: string) {
     for (const link of linked) {
       const doc = await retrieveDocument(link);
       if (!doc.ok) continue;
-      add({ url: doc.url, title: doc.title ?? link, kind: "primary", origin: "linked from topic source", fetched: true, published_at: doc.publishedAt, excerpt: doc.text });
+      add({ url: doc.url, title: doc.title ?? link, kind: "primary", origin: "linked from topic source", fetched: true, published_at: doc.publishedAt, excerpt: doc.text, image_url: doc.imageUrl ?? null, image_alt: doc.imageAlt ?? null });
     }
 
     // Independent coverage of the same story already discovered from another source.

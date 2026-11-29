@@ -12,6 +12,7 @@ const AUTH_URL = "https://www.linkedin.com/oauth/v2/authorization";
 const TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
 const USERINFO_URL = "https://api.linkedin.com/v2/userinfo";
 const POSTS_URL = "https://api.linkedin.com/rest/posts";
+const IMAGES_URL = "https://api.linkedin.com/rest/images?action=initializeUpload";
 const ANALYTICS_URL = "https://api.linkedin.com/rest/memberCreatorPostAnalytics";
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -95,15 +96,86 @@ export type CreatePostOutcome =
   | { kind: "permanent"; status: number; error: string }
   | { kind: "ambiguous"; status: number | null; error: string };
 
-export function buildPostPayload(authorUrn: string, commentary: string) {
+export interface PostMedia {
+  id: string; // urn:li:image:...
+  altText?: string;
+}
+
+export function buildPostPayload(authorUrn: string, commentary: string, media?: PostMedia) {
   return {
     author: authorUrn,
     commentary,
     visibility: "PUBLIC",
     distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
+    ...(media ? { content: { media: { id: media.id, ...(media.altText ? { altText: media.altText.slice(0, 120) } : {}) } } } : {}),
     lifecycleState: "PUBLISHED",
     isReshareDisabledByAuthor: false,
   };
+}
+
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/gif"]);
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB safety cap
+
+/**
+ * Downloads an image from a public URL and uploads it via the official LinkedIn
+ * Images API (initializeUpload -> PUT binary). Returns the image URN or null on
+ * failure so callers can gracefully fall back to text-only if needed.
+ */
+export async function uploadImageFromUrl(
+  opts: { accessToken: string; apiVersion: string; ownerUrn: string; imageUrl: string; timeoutMs?: number },
+  fetchImpl: FetchLike = fetch,
+): Promise<{ ok: true; imageUrn: string } | { ok: false; reason: string }> {
+  let bytes: ArrayBuffer;
+  let contentType: string;
+  try {
+    const imgRes = await fetchImpl(opts.imageUrl, {
+      headers: { accept: "image/jpeg,image/png,image/gif" },
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 15000),
+    });
+    if (!imgRes.ok) return { ok: false, reason: `Image fetch returned ${imgRes.status}` };
+    const rawType = (imgRes.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    contentType = rawType === "image/jpg" ? "image/jpeg" : rawType;
+    if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
+      return { ok: false, reason: `Unsupported image type "${rawType || "unknown"}" (LinkedIn accepts JPG, PNG, GIF)` };
+    }
+    bytes = await imgRes.arrayBuffer();
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) {
+      return { ok: false, reason: `Image size ${bytes.byteLength} bytes out of range` };
+    }
+  } catch (e) {
+    return { ok: false, reason: `Could not download image: ${e instanceof Error ? e.message : String(e)}` };
+  }
+
+  try {
+    const initRes = await fetchImpl(IMAGES_URL, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${opts.accessToken}`,
+        "content-type": "application/json",
+        "LinkedIn-Version": opts.apiVersion,
+        "X-Restli-Protocol-Version": "2.0.0",
+      },
+      body: JSON.stringify({ initializeUploadRequest: { owner: opts.ownerUrn } }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 15000),
+    });
+    const initText = await initRes.text();
+    if (!initRes.ok) return { ok: false, reason: `LinkedIn initializeUpload ${initRes.status}: ${initText.slice(0, 200)}` };
+    const parsed = JSON.parse(initText) as { value?: { uploadUrl?: string; image?: string } };
+    const uploadUrl = parsed.value?.uploadUrl;
+    const imageUrn = parsed.value?.image;
+    if (!uploadUrl || !imageUrn) return { ok: false, reason: "LinkedIn initializeUpload missing uploadUrl or image URN" };
+
+    const putRes = await fetchImpl(uploadUrl, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${opts.accessToken}`, "content-type": contentType },
+      body: bytes,
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 20000),
+    });
+    if (!putRes.ok) return { ok: false, reason: `LinkedIn image upload PUT returned ${putRes.status}` };
+    return { ok: true, imageUrn };
+  } catch (e) {
+    return { ok: false, reason: `LinkedIn image upload failed: ${e instanceof Error ? e.message : String(e)}` };
+  }
 }
 
 /**
@@ -114,7 +186,7 @@ export function buildPostPayload(authorUrn: string, commentary: string) {
  * - 5xx / timeouts / unreadable responses → ambiguous (post MAY exist; human must check)
  */
 export async function createPost(
-  opts: { accessToken: string; apiVersion: string; authorUrn: string; commentary: string; timeoutMs?: number },
+  opts: { accessToken: string; apiVersion: string; authorUrn: string; commentary: string; media?: PostMedia; timeoutMs?: number },
   fetchImpl: FetchLike = fetch,
 ): Promise<CreatePostOutcome> {
   const controller = new AbortController();
@@ -129,7 +201,7 @@ export async function createPost(
         "LinkedIn-Version": opts.apiVersion,
         "X-Restli-Protocol-Version": "2.0.0",
       },
-      body: JSON.stringify(buildPostPayload(opts.authorUrn, opts.commentary)),
+      body: JSON.stringify(buildPostPayload(opts.authorUrn, opts.commentary, opts.media)),
       signal: controller.signal,
     });
   } catch (e) {

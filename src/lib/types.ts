@@ -178,6 +178,8 @@ export interface DossierSource {
   fetched: boolean;
   published_at: string | null;
   excerpt: string; // trimmed retrieved text (only text actually fetched)
+  image_url?: string | null;
+  image_alt?: string | null;
 }
 
 export interface KeyFinding {
@@ -229,6 +231,8 @@ export interface Draft {
   title: string;
   content: string;
   generated_content: string;
+  image_url: string | null;
+  image_alt: string | null;
   source_links: { url: string; title: string }[];
   claims: DraftClaim[];
   status: DraftStatus;

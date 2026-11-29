@@ -5,7 +5,7 @@ import { addDaysIso, formatDate, relativeTime, utcToLocalInput } from "@/lib/dat
 import { POST_FORMATS, type Draft, type EditorialEvaluation, type ResearchDossier } from "@/lib/types";
 import { DraftStatusBadge } from "@/components/badges";
 import { DossierView } from "@/components/dossier-view";
-import { HashtagList, MentionList, PublishActions, ReviewActions } from "@/components/draft-actions";
+import { DraftImageControl, HashtagList, MentionList, PublishActions, ReviewActions } from "@/components/draft-actions";
 import { DraftEditor } from "@/components/draft-editor";
 import { Badge, Card, CardBody, CardHeader, Notice, ScoreBadge, ScoreBar } from "@/components/ui";
 import { composeFinalPost } from "@/server/services/publishing/compose";
@@ -98,7 +98,7 @@ export default async function DraftWorkspace({ params }: { params: Promise<{ id:
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card className="overflow-hidden">
-            <DraftEditor draftId={draft.id} content={draft.content} hashtags={acceptedTags} mentionNames={mentionRows.filter((m) => m.accepted && m.linkable).map((m) => m.name)} editable={editable && !["scheduled", "publishing", "published"].includes(draft.status)} maxLength={style?.max_length ?? 1800} />
+            <DraftEditor draftId={draft.id} content={draft.content} hashtags={acceptedTags} mentionNames={mentionRows.filter((m) => m.accepted && m.linkable).map((m) => m.name)} imageUrl={draft.image_url} imageAlt={draft.image_alt} editable={editable && !["scheduled", "publishing", "published"].includes(draft.status)} maxLength={style?.max_length ?? 1800} />
           </Card>
 
           <Card>
@@ -188,6 +188,13 @@ export default async function DraftWorkspace({ params }: { params: Promise<{ id:
                   />
                 </>
               )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Post image" subtitle="Uploaded via LinkedIn Images API on publish" />
+            <CardBody>
+              <DraftImageControl draftId={draft.id} imageUrl={draft.image_url} imageAlt={draft.image_alt} editable={editable && !["scheduled", "publishing", "published"].includes(draft.status)} />
             </CardBody>
           </Card>
 

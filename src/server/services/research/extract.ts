@@ -48,12 +48,27 @@ function meta(html: string, names: string[]): string | null {
   return null;
 }
 
+export interface ExtractedImage {
+  url: string;
+  alt: string;
+  source: "og" | "twitter" | "figure";
+}
+
 export interface ExtractedPage {
   title: string | null;
   description: string | null;
   publishedAt: string | null;
   text: string;
   links: { url: string; text: string }[];
+  images: ExtractedImage[];
+}
+
+const SKIP_IMAGE_RE = /(\.(svg|ico)(\?|$)|favicon|sprite|avatar|profile[-_]?pic|logo[-_.]|badge|button|pixel|tracker|1x1|spacer|gravatar|emoji|shields\.io)/i;
+
+function isCandidateImageUrl(url: string): boolean {
+  if (!/^https?:\/\//.test(url)) return false;
+  if (SKIP_IMAGE_RE.test(url)) return false;
+  return true;
 }
 
 export function extractPage(html: string, baseUrl: string, maxChars = 24000): ExtractedPage {
@@ -78,6 +93,36 @@ export function extractPage(html: string, baseUrl: string, maxChars = 24000): Ex
     }
   }
 
+  const images: ExtractedImage[] = [];
+  const seenImg = new Set<string>();
+  const addImg = (raw: string | null, alt: string, source: ExtractedImage["source"]) => {
+    if (!raw) return;
+    try {
+      const abs = new URL(decodeEntities(raw.trim()), baseUrl).toString();
+      if (!isCandidateImageUrl(abs) || seenImg.has(abs)) return;
+      seenImg.add(abs);
+      images.push({ url: abs, alt: normalizeWhitespace(alt).slice(0, 200), source });
+    } catch {
+      // ignore malformed image URLs
+    }
+  };
+
+  const ogAlt = meta(html, ["og:image:alt", "twitter:image:alt", "og:title"]) ?? "";
+  addImg(meta(html, ["og:image", "og:image:secure_url"]), ogAlt, "og");
+  addImg(meta(html, ["twitter:image", "twitter:image:src"]), ogAlt, "twitter");
+
+  // Extract figures / article images (great for arXiv HTML papers and engineering blogs).
+  for (const m of cleanedRegion.matchAll(/<img\s[^>]*>/gi)) {
+    const tag = m[0];
+    const src = firstMatch(tag, /\bsrc=["']([^"']+)["']/i);
+    const alt = firstMatch(tag, /\balt=["']([^"']*)["']/i) ?? "";
+    const width = Number(firstMatch(tag, /\bwidth=["']?(\d+)/i) ?? 0);
+    const height = Number(firstMatch(tag, /\bheight=["']?(\d+)/i) ?? 0);
+    if ((width > 0 && width < 200) || (height > 0 && height < 150)) continue;
+    addImg(src, alt, "figure");
+    if (images.length >= 6) break;
+  }
+
   const published = meta(html, ["article:published_time", "citation_publication_date", "citation_date", "date", "dc.date"]);
   let publishedAt: string | null = null;
   if (published) {
@@ -91,5 +136,6 @@ export function extractPage(html: string, baseUrl: string, maxChars = 24000): Ex
     publishedAt,
     text,
     links: links.slice(0, 300),
+    images,
   };
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { getLinkedInConfig } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
-import { createPost, postUrlFromUrn } from "@/server/services/publishing/linkedin-client";
+import { createPost, postUrlFromUrn, uploadImageFromUrl } from "@/server/services/publishing/linkedin-client";
 import { publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo, type PublishResult } from "@/server/services/publishing/publisher";
 import { getValidAccessToken } from "@/server/services/publishing/tokens";
 import { RunLogger, type PipelineCtx } from "./context";
@@ -21,6 +21,8 @@ export async function loadPublishableDraft(userId: string, draftId: string): Pro
     approved_at: d.approved_at,
     approved_content_hash: d.approved_content_hash,
     content: d.content,
+    image_url: d.image_url ?? null,
+    image_alt: d.image_alt ?? null,
     topic_id: d.topic_id,
     pillar_id: d.pillar_id,
     format: d.format,
@@ -90,8 +92,10 @@ export function linkedInGateway(userId: string): LinkedInGateway {
       }
       return { ok: true, accessToken: access.accessToken, memberUrn: access.memberUrn };
     },
-    createPost: (accessToken, authorUrn, commentary) =>
-      createPost({ accessToken, apiVersion: getLinkedInConfig().apiVersion, authorUrn, commentary }),
+    uploadImage: (accessToken, ownerUrn, imageUrl) =>
+      uploadImageFromUrl({ accessToken, apiVersion: getLinkedInConfig().apiVersion, ownerUrn, imageUrl }),
+    createPost: (accessToken, authorUrn, commentary, media) =>
+      createPost({ accessToken, apiVersion: getLinkedInConfig().apiVersion, authorUrn, commentary, media }),
     postUrl: postUrlFromUrn,
   };
 }

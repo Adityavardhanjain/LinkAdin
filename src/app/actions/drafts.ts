@@ -13,6 +13,7 @@ import {
   rejectDraft,
   retrySchedule,
   saveDraftEdit,
+  saveDraftImage,
   scheduleDraft,
   setHashtagAccepted,
   setMentionAccepted,
@@ -29,6 +30,15 @@ export async function saveDraftAction(_: ActionResult | null, fd: FormData): Pro
   return act(async () => {
     const r = await saveDraftEdit(await userPipelineCtx(), id, String(fd.get("content") ?? ""));
     return r.changed ? "Saved. Re-run QA to re-check your edits." : "No changes.";
+  }, p(id));
+}
+
+export async function updateDraftImageAction(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "draftId");
+  return act(async () => {
+    const clear = str(fd, "clear") === "true";
+    await saveDraftImage(await userPipelineCtx(), id, clear ? null : str(fd, "imageUrl"), clear ? null : str(fd, "imageAlt"));
+    return clear ? "Image removed." : "Post image saved.";
   }, p(id));
 }
 

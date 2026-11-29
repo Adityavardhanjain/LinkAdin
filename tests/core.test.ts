@@ -83,14 +83,15 @@ describe("feed parsing", () => {
 });
 
 describe("extractPage", () => {
-  it("prefers <article>, strips scripts/nav and resolves links", () => {
-    const html = `<html><head><title>T</title><meta property="article:published_time" content="2026-11-20T08:00:00Z"></head><body><nav>Menu</nav><article><h1>Heading</h1><script>evil()</script><p>Body &amp; text.</p><a href="/paper.pdf">paper</a></article><footer>foot</footer></body></html>`;
+  it("prefers <article>, strips scripts/nav, resolves links and extracts candidate images", () => {
+    const html = `<html><head><title>T</title><meta property="og:image" content="/hero.png"><meta property="article:published_time" content="2026-11-20T08:00:00Z"></head><body><nav>Menu</nav><article><h1>Heading</h1><script>evil()</script><p>Body &amp; text.</p><img src="/fig1.jpg" alt="Architecture diagram" width="800" height="400"><img src="/icon.svg" alt="icon"><a href="/paper.pdf">paper</a></article><footer>foot</footer></body></html>`;
     const p = extractPage(html, "https://site.example/post");
     expect(p.text).toContain("Body & text.");
     expect(p.text).not.toContain("evil");
     expect(p.text).not.toContain("Menu");
     expect(p.links[0].url).toBe("https://site.example/paper.pdf");
     expect(p.publishedAt).toBe("2026-11-20T08:00:00.000Z");
+    expect(p.images.map((i) => i.url)).toEqual(["https://site.example/hero.png", "https://site.example/fig1.jpg"]);
   });
 });
 

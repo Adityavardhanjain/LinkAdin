@@ -1,7 +1,7 @@
 import { contentHash } from "@/lib/crypto";
 import { findSimilarPublished } from "@/server/services/dedup";
 import { composeFinalPost, toLittleText, type ComposeMention } from "./compose";
-import type { CreatePostOutcome } from "./linkedin-client";
+import type { CreatePostOutcome, PostMedia } from "./linkedin-client";
 
 /**
  * Publishing orchestration with injected dependencies so every safety rule is
@@ -18,6 +18,8 @@ export interface PublishableDraft {
   approved_at: string | null;
   approved_content_hash: string | null;
   content: string;
+  image_url?: string | null;
+  image_alt?: string | null;
   topic_id: string | null;
   pillar_id: string | null;
   format: string | null;
@@ -44,7 +46,8 @@ export interface PublishRepo {
 export interface LinkedInGateway {
   /** Returns a valid token & member URN, or a reason publishing is unavailable. */
   getAccess(): Promise<{ ok: true; accessToken: string; memberUrn: string } | { ok: false; reason: string }>;
-  createPost(accessToken: string, authorUrn: string, commentary: string): Promise<CreatePostOutcome>;
+  uploadImage?(accessToken: string, ownerUrn: string, imageUrl: string): Promise<{ ok: true; imageUrn: string } | { ok: false; reason: string }>;
+  createPost(accessToken: string, authorUrn: string, commentary: string, media?: PostMedia): Promise<CreatePostOutcome>;
   postUrl(urn: string): string;
 }
 
@@ -102,7 +105,15 @@ export async function publishSchedule(
   const linkable = draft!.mentions.filter((m) => m.verified);
   const { commentary } = toLittleText(check.finalText, linkable);
   await repo.updateDraftStatus(draft!.id, "publishing");
-  const outcome = await linkedin.createPost(access.accessToken, access.memberUrn, commentary);
+
+  let media: PostMedia | undefined;
+  if (draft!.image_url && linkedin.uploadImage) {
+    const up = await linkedin.uploadImage(access.accessToken, access.memberUrn, draft!.image_url);
+    if (up.ok) media = { id: up.imageUrn, altText: draft!.image_alt ?? undefined };
+    else console.warn(`[publish] image upload skipped for draft ${draft!.id}: ${up.reason}`);
+  }
+
+  const outcome = await linkedin.createPost(access.accessToken, access.memberUrn, commentary, media);
 
   switch (outcome.kind) {
     case "success": {

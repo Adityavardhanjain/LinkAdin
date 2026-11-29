@@ -51,7 +51,7 @@ describe("LinkedIn client", () => {
     expect(url.searchParams.get("scope")).toBe("openid profile w_member_social");
   });
 
-  it("builds the documented Posts API payload", () => {
+  it("builds the documented Posts API payload (text-only and with image media)", () => {
     expect(buildPostPayload("urn:li:person:abc", "Hello")).toEqual({
       author: "urn:li:person:abc",
       commentary: "Hello",
@@ -59,6 +59,9 @@ describe("LinkedIn client", () => {
       distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
       lifecycleState: "PUBLISHED",
       isReshareDisabledByAuthor: false,
+    });
+    expect(buildPostPayload("urn:li:person:abc", "Hello", { id: "urn:li:image:123", altText: "Diagram" })).toMatchObject({
+      content: { media: { id: "urn:li:image:123", altText: "Diagram" } },
     });
   });
 

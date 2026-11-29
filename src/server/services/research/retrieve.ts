@@ -17,6 +17,8 @@ export interface RetrievedDoc {
   text: string;
   publishedAt: string | null;
   links: string[];
+  imageUrl?: string | null;
+  imageAlt?: string | null;
   ok: boolean;
   error?: string;
 }
@@ -40,12 +42,15 @@ async function fetchHtml(url: string): Promise<RetrievedDoc> {
       return { url, title: null, text: body.slice(0, MAX_TEXT), publishedAt: null, links: [], ok: body.length > 200 };
     }
     const page = extractPage(body, res.url || url, MAX_TEXT);
+    const bestImg = page.images[0] ?? null;
     return {
       url: res.url || url,
       title: page.title,
       text: page.text,
       publishedAt: page.publishedAt,
       links: page.links.map((l) => l.url),
+      imageUrl: bestImg?.url ?? null,
+      imageAlt: bestImg?.alt || page.title || null,
       ok: page.text.length > 300,
       error: page.text.length > 300 ? undefined : "Too little readable text (page may require JavaScript)",
     };

@@ -191,6 +191,10 @@ async function persistDraft(
     topic_eligible: p.topic.eligible,
   };
 
+  const imgSource = fetched.find((s) => s.image_url);
+  const imageUrl = p.existing?.image_url ?? imgSource?.image_url ?? null;
+  const imageAlt = p.existing?.image_alt ?? imgSource?.image_alt ?? (imageUrl ? p.topic.title.slice(0, 120) : null);
+
   let draftId: string;
   let version: number;
   const origin = p.origin ?? (p.existing ? "regenerated" : "generated");
@@ -200,7 +204,7 @@ async function persistDraft(
     must(
       await ctx.db
         .from("drafts")
-        .update({ content, title: p.out.title || p.existing.title, format, source_links: links, claims: p.out.claims, version, status: "pending_review", qa_passed: false, quality_score: null, generation_meta: { ...p.existing.generation_meta, ...meta } })
+        .update({ content, title: p.out.title || p.existing.title, format, source_links: links, claims: p.out.claims, image_url: imageUrl, image_alt: imageAlt, version, status: "pending_review", qa_passed: false, quality_score: null, generation_meta: { ...p.existing.generation_meta, ...meta } })
         .eq("id", draftId)
         .select("id")
         .single(),
@@ -220,6 +224,8 @@ async function persistDraft(
           title: p.out.title || p.topic.title,
           content,
           generated_content: content,
+          image_url: imageUrl,
+          image_alt: imageAlt,
           source_links: links,
           claims: p.out.claims,
           status: "pending_review",

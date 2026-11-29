@@ -17,6 +17,7 @@ import {
   toggleHashtagAction,
   toggleMentionAction,
   unapproveDraftAction,
+  updateDraftImageAction,
 } from "@/app/actions/drafts";
 
 export function ReviewActions({ draftId, status, qaPassed, format }: { draftId: string; status: DraftStatus; qaPassed: boolean; format: PostFormat }) {
@@ -207,6 +208,51 @@ export function HashtagList({ draftId, editable, tags }: { draftId: string; edit
         </ActionForm>
       )}
       <p className="text-[11px] text-ink-faint">2–4 hashtags are appended at the end when published.</p>
+    </div>
+  );
+}
+
+export function DraftImageControl({
+  draftId,
+  imageUrl,
+  imageAlt,
+  editable,
+}: {
+  draftId: string;
+  imageUrl: string | null;
+  imageAlt: string | null;
+  editable: boolean;
+}) {
+  return (
+    <div className="space-y-3">
+      {imageUrl ? (
+        <div className="overflow-hidden rounded-lg border border-line bg-stone-50">
+          {/* eslint-disable-next-line @next/next/no-img-element -- external source image URL */}
+          <img src={imageUrl} alt={imageAlt ?? "Draft image"} className="max-h-52 w-full object-contain" />
+        </div>
+      ) : (
+        <p className="text-xs text-ink-faint">No image attached. Paste any public JPG/PNG/GIF URL (e.g. a diagram or figure from the source).</p>
+      )}
+      {editable && (
+        <ActionForm action={updateDraftImageAction} hidden={{ draftId }} className="space-y-2">
+          <Field label="Image URL (JPG, PNG, or GIF)">
+            <Input name="imageUrl" type="url" defaultValue={imageUrl ?? ""} placeholder="https://..." className="h-8 text-xs" />
+          </Field>
+          <Field label="Alt text (optional, ≤120 chars)">
+            <Input name="imageAlt" defaultValue={imageAlt ?? ""} maxLength={120} placeholder="Brief description of the diagram or photo" className="h-8 text-xs" />
+          </Field>
+          <div className="flex gap-2">
+            <SubmitButton size="sm" variant="secondary" className="flex-1" pendingText="Saving…">
+              Save image
+            </SubmitButton>
+            {imageUrl && (
+              <SubmitButton size="sm" variant="ghost" name="clear" value="true" pendingText="Removing…">
+                Remove
+              </SubmitButton>
+            )}
+          </div>
+        </ActionForm>
+      )}
     </div>
   );
 }
