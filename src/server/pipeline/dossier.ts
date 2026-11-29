@@ -38,7 +38,16 @@ Rules — these are absolute:
 7. "claims_requiring_attention": list claims a careful writer should hedge or avoid — vendor/benchmark claims without independent replication, preprint status, small samples, extrapolations, ambiguous numbers.
 8. "selection_reasoning": 2-4 sentences on why this topic is (or is not) worth a thoughtful post for an audience interested in AI, CS, data systems, engineering and science.
 
-Return JSON with keys: key_findings, whats_new, limitations, counterarguments, implications, claims_requiring_attention, selection_reasoning.`;
+Return ONLY a single JSON object matching this exact schema:
+{
+  "key_findings": [{"finding": "concise factual finding", "source_id": "S1", "quote": "verbatim quote from S1"}],
+  "whats_new": "what is genuinely new according to the sources",
+  "limitations": [{"point": "limitation", "source_id": "S1 or null", "quote": "verbatim quote or null", "inferred": false}],
+  "counterarguments": [{"point": "counterargument", "source_id": "S1 or null", "quote": "verbatim quote or null", "inferred": true}],
+  "implications": [{"point": "implication", "source_id": null, "quote": null, "inferred": true}],
+  "claims_requiring_attention": [{"claim": "claim to hedge", "reason": "why"}],
+  "selection_reasoning": "2-4 sentences on why this topic is or is not worth a post"
+}`;
 
 /**
  * Stage 3 — Research & source verification.

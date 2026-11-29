@@ -11,27 +11,42 @@ function pickModel(cfg: LlmConfig, purpose: CompletionRequest["purpose"]): strin
 }
 
 async function postJson(url: string, headers: Record<string, string>, body: unknown, timeoutMs: number) {
-  let res: Response;
-  try {
-    res = await fetchWithTimeout(url, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...headers },
-      body: JSON.stringify(body),
-      timeoutMs,
-    });
-  } catch (e) {
-    throw new LlmError(`LLM request failed: ${e instanceof Error ? e.message : String(e)}`, undefined, true);
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let res: Response;
+    try {
+      res = await fetchWithTimeout(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(body),
+        timeoutMs,
+      });
+    } catch (e) {
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, attempt * 2000));
+        continue;
+      }
+      throw new LlmError(`LLM request failed: ${e instanceof Error ? e.message : String(e)}`, undefined, true);
+    }
+    const text = await res.text();
+    if (!res.ok) {
+      const retryable = res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504;
+      if (retryable && attempt < maxAttempts) {
+        const retryAfter = Number(res.headers.get("retry-after"));
+        const delayMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(15000, retryAfter * 1000) : attempt * 2500;
+        await new Promise((r) => setTimeout(r, delayMs));
+        continue;
+      }
+      // Never echo request headers (API key) — only the provider's error body.
+      throw new LlmError(`LLM provider returned ${res.status}: ${text.slice(0, 600)}`, res.status, res.status === 429 || res.status >= 500);
+    }
+    try {
+      return JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      throw new LlmError("LLM provider returned non-JSON response");
+    }
   }
-  const text = await res.text();
-  if (!res.ok) {
-    // Never echo request headers (API key) — only the provider's error body.
-    throw new LlmError(`LLM provider returned ${res.status}: ${text.slice(0, 600)}`, res.status, res.status === 429 || res.status >= 500);
-  }
-  try {
-    return JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    throw new LlmError("LLM provider returned non-JSON response");
-  }
+  throw new LlmError("LLM request exhausted retries", undefined, true);
 }
 
 async function openAiComplete(cfg: LlmConfig, req: CompletionRequest): Promise<CompletionResult> {
