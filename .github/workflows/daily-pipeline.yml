@@ -1,0 +1,83 @@
+name: Daily Editorial Pipeline
+
+on:
+  schedule:
+    # 06:00 IST = 00:30 UTC daily
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: daily-editorial-pipeline
+  cancel-in-progress: false
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      APP_URL: ${{ vars.APP_URL || 'https://link-adin.vercel.app' }}
+      AUTOMATION_API_SECRET: ${{ secrets.AUTOMATION_API_SECRET }}
+
+    steps:
+      - name: Check secret is configured
+        run: |
+          if [ -z "$AUTOMATION_API_SECRET" ]; then
+            echo "Missing AUTOMATION_API_SECRET repository secret." >&2
+            exit 1
+          fi
+
+      - name: 1. Collect sources
+        continue-on-error: true
+        run: |
+          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/collect" \
+            -H "x-automation-secret: $AUTOMATION_API_SECRET" \
+            -H "content-type: application/json" \
+            -d '{}'
+
+      - name: 2. Rank topics
+        continue-on-error: true
+        run: |
+          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/rank" \
+            -H "x-automation-secret: $AUTOMATION_API_SECRET" \
+            -H "content-type: application/json" \
+            -d '{"limit": 80, "assessTop": 10}'
+
+      - name: 3a. Research dossiers (batch 1)
+        continue-on-error: true
+        run: |
+          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/research" \
+            -H "x-automation-secret: $AUTOMATION_API_SECRET" \
+            -H "content-type: application/json" \
+            -d '{"limit": 2}'
+
+      - name: 3b. Research dossiers (batch 2)
+        continue-on-error: true
+        run: |
+          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/research" \
+            -H "x-automation-secret: $AUTOMATION_API_SECRET" \
+            -H "content-type: application/json" \
+            -d '{"limit": 2}'
+
+      - name: 4. Generate drafts (may produce 0)
+        continue-on-error: true
+        run: |
+          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/generate" \
+            -H "x-automation-secret: $AUTOMATION_API_SECRET" \
+            -H "content-type: application/json" \
+            -d '{}'
+
+      - name: 5. Evaluate drafts
+        continue-on-error: true
+        run: |
+          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/evaluate" \
+            -H "x-automation-secret: $AUTOMATION_API_SECRET" \
+            -H "content-type: application/json" \
+            -d '{}'
+
+      - name: 6. Build digest summary
+        continue-on-error: true
+        run: |
+          curl --fail-with-body -sS --max-time 120 -X POST "$APP_URL/api/automation/digest" \
+            -H "x-automation-secret: $AUTOMATION_API_SECRET" \
+            -H "content-type: application/json" \
+            -d '{}'

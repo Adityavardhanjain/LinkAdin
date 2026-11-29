@@ -1,0 +1,47 @@
+name: Analytics & Style Learning
+
+on:
+  schedule:
+    # Daily 21:00 IST = 15:30 UTC (analytics sync)
+    - cron: "30 15 * * *"
+    # Weekly Sunday 20:00 IST = 14:30 UTC (learn style rules from edits)
+    - cron: "30 14 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: analytics-and-learning
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_URL: ${{ vars.APP_URL || 'https://link-adin.vercel.app' }}
+      AUTOMATION_API_SECRET: ${{ secrets.AUTOMATION_API_SECRET }}
+
+    steps:
+      - name: Check secret is configured
+        run: |
+          if [ -z "$AUTOMATION_API_SECRET" ]; then
+            echo "Missing AUTOMATION_API_SECRET repository secret." >&2
+            exit 1
+          fi
+
+      - name: Sync LinkedIn analytics (daily)
+        if: github.event.schedule == '30 15 * * *' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        run: |
+          curl --fail-with-body -sS --max-time 180 -X POST "$APP_URL/api/automation/analytics" \
+            -H "x-automation-secret: $AUTOMATION_API_SECRET" \
+            -H "content-type: application/json" \
+            -d '{}'
+
+      - name: Learn writing rules from edits (weekly Sunday)
+        if: github.event.schedule == '30 14 * * 0' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        run: |
+          curl --fail-with-body -sS --max-time 180 -X POST "$APP_URL/api/automation/learn" \
+            -H "x-automation-secret: $AUTOMATION_API_SECRET" \
+            -H "content-type: application/json" \
+            -d '{}'
