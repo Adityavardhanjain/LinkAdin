@@ -8,6 +8,7 @@ import { appendSources, buildWriterSystemPrompt, buildWriterUserPrompt, sanitize
 import { selectForDrafting } from "@/server/services/scoring";
 import { loadPreferences, loadStyle, maybe, must, RunLogger, type PipelineCtx } from "./context";
 import { buildDossier } from "./dossier";
+import { approveDraft } from "./editorial";
 import { evaluateDraft } from "./evaluate";
 
 const writerSchema = z.object({
@@ -301,11 +302,19 @@ export async function runGeneration(ctx: PipelineCtx) {
 
   let passed = 0;
   let failed = 0;
+  let autoScheduled = 0;
   for (const t of selected) {
     try {
       const r = await generateDraft(ctx, t.id, { autoRevise: true });
-      if (r.passed) passed++;
-      else failed++;
+      if (r.passed) {
+        passed++;
+        if (!prefs.require_human_approval) {
+          await approveDraft(ctx, r.draftId);
+          autoScheduled++;
+        }
+      } else {
+        failed++;
+      }
     } catch (e) {
       run.error(e, `Generate "${t.title.slice(0, 60)}"`);
     }
@@ -313,7 +322,8 @@ export async function runGeneration(ctx: PipelineCtx) {
   return run.finish({
     eligibleTopics: (eligible ?? []).length,
     selected: selected.length,
-    draftsReadyForReview: passed,
+    draftsReadyForReview: passed - autoScheduled,
+    autoScheduled,
     heldBackByQA: failed,
     note: selected.length === 0 ? "No topic met the bar today — that's fine." : undefined,
   });

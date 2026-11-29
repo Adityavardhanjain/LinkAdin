@@ -58,7 +58,7 @@ export interface UserPreferences {
   target_posts_per_week: number;
   max_pending_drafts: number;
   topic_max_age_days: number;
-  require_human_approval: true;
+  require_human_approval: boolean;
   default_publish_hour: number;
 }
 

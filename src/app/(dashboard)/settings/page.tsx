@@ -67,7 +67,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <a href="/api/linkedin/connect" className={buttonClass("primary", "sm")}>Connect LinkedIn</a>
               </div>
             )}
-            <p className="text-xs text-ink-faint">Human approval is mandatory and cannot be disabled. The publishing workflow only processes drafts you approved and scheduled, and refuses any whose text changed after approval.</p>
+            <p className="text-xs text-ink-faint">
+              {prefs.require_human_approval
+                ? "Manual approval is ON. The publishing workflow only processes drafts you approved and scheduled."
+                : "Full autopilot is ON. Drafts that pass every editorial QA gate are automatically approved and scheduled for the next optimal weekday slot. Drafts that fail QA are still held back."}
+            </p>
           </CardBody>
         </Card>
 
@@ -136,6 +140,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <Input type="number" name="topic_max_age_days" min={1} max={90} defaultValue={prefs.topic_max_age_days} />
                 </Field>
               </div>
+              <label className="flex items-start gap-2.5 rounded-lg border border-line bg-stone-50 p-3 text-xs text-ink-soft">
+                <input type="checkbox" name="require_human_approval" defaultChecked={prefs.require_human_approval} className="mt-0.5" />
+                <span>
+                  <span className="font-medium text-ink">Require manual approval before scheduling</span>
+                  <span className="mt-0.5 block">
+                    Uncheck for full autopilot: drafts that pass <strong>every</strong> QA gate (fact-check, style, no fabricated claims) are automatically approved and scheduled for the next optimal weekday slot. Drafts that fail QA are still held back.
+                  </span>
+                </span>
+              </label>
               <SubmitButton variant="primary">Save cadence</SubmitButton>
             </ActionForm>
           </CardBody>

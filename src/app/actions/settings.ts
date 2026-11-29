@@ -46,6 +46,7 @@ export async function updateCadenceAction(_: ActionResult | null, fd: FormData):
         max_pending_drafts: clampInt("max_pending_drafts", 0, 50, 5),
         topic_max_age_days: clampInt("topic_max_age_days", 1, 90, 10),
         default_publish_hour: clampInt("default_publish_hour", 0, 23, 9),
+        require_human_approval: str(fd, "require_human_approval") === "on",
       })
       .eq("user_id", ctx.userId);
     if (error) throw new Error(error.message);
