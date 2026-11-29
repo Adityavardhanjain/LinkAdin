@@ -5,10 +5,11 @@ import type { Draft } from "@/lib/types";
 import { findSimilarPublished } from "@/server/services/dedup";
 import { composeFinalPost } from "@/server/services/publishing/compose";
 import { checkPublishable } from "@/server/services/publishing/publisher";
+import { nextOptimalSlot } from "@/server/services/publishing/schedule-slot";
 import { getConnectionStatus } from "@/server/services/publishing/tokens";
 import { blockingFindings, runRuleChecks } from "@/server/services/verification/rules";
 import { computeEditDiff } from "@/server/services/writing/edit-diff";
-import { loadStyle, maybe, must, type PipelineCtx } from "./context";
+import { loadPreferences, loadStyle, maybe, must, type PipelineCtx } from "./context";
 import { loadPublishableDraft } from "./publish";
 
 /**
@@ -121,7 +122,26 @@ export async function approveDraft(ctx: PipelineCtx, draftId: string, opts: { ac
       use_as_reference: true,
     });
   }
-  return { approved: true, edited: diff.changed };
+
+  // Auto-schedule at the next optimal LinkedIn slot in the user's timezone.
+  const prefs = await loadPreferences(ctx);
+  const [{ data: activeSchedules }, { data: recentPub }] = await Promise.all([
+    ctx.db.from("publishing_schedule").select("scheduled_for").eq("user_id", ctx.userId).in("status", ["scheduled", "publishing"]),
+    ctx.db.from("published_posts").select("published_at").eq("user_id", ctx.userId).order("published_at", { ascending: false }).limit(5),
+  ]);
+  const occupiedAt = [
+    ...(activeSchedules ?? []).map((s) => s.scheduled_for as string),
+    ...(recentPub ?? []).map((p) => p.published_at as string),
+  ];
+  const slot = nextOptimalSlot({
+    now: new Date(),
+    timeZone: prefs.timezone,
+    defaultPublishHour: prefs.default_publish_hour,
+    targetPostsPerWeek: prefs.target_posts_per_week,
+    occupiedAt,
+  });
+  const scheduled = await scheduleDraft(ctx, draftId, slot);
+  return { approved: true, edited: diff.changed, scheduledFor: slot.toISOString(), timeZone: prefs.timezone, method: scheduled.method };
 }
 
 export async function unapproveDraft(ctx: PipelineCtx, draftId: string) {

@@ -34,10 +34,10 @@ export function ReviewActions({ draftId, status, qaPassed, format }: { draftId: 
             </span>
           </label>
         )}
-        <SubmitButton variant="primary" className="w-full" pendingText="Approving…">
-          Approve
+        <SubmitButton variant="primary" className="w-full" pendingText="Approving & scheduling…">
+          Approve &amp; auto-schedule
         </SubmitButton>
-        <p className="text-[11px] text-ink-faint">Approval locks the exact text + hashtags. Any later change requires re-approval.</p>
+        <p className="text-[11px] text-ink-faint">Approves the exact text + hashtags and automatically schedules it for the next optimal LinkedIn slot (Tue–Thu at your preferred hour). You can move or cancel it anytime.</p>
       </ActionForm>
 
       <div className="grid grid-cols-2 gap-2">

@@ -1,7 +1,7 @@
 "use server";
 
 import { userPipelineCtx } from "@/lib/auth";
-import { localToUtc } from "@/lib/dates";
+import { formatDate, localToUtc } from "@/lib/dates";
 import type { PostFormat } from "@/lib/types";
 import { act, str, type ActionResult } from "@/server/action-util";
 import { loadPreferences } from "@/server/pipeline/context";
@@ -44,7 +44,9 @@ export async function approveDraftAction(_: ActionResult | null, fd: FormData): 
   const id = str(fd, "draftId");
   return act(async () => {
     const r = await approveDraft(await userPipelineCtx(), id, { acknowledgeQa: str(fd, "acknowledge") === "on" });
-    return r.edited ? "Approved. Your edits were recorded to improve future drafts." : "Approved.";
+    const when = formatDate(r.scheduledFor, r.timeZone, true);
+    const how = r.method === "api" ? "for automatic LinkedIn publishing" : "as a manual reminder";
+    return `Approved & scheduled ${how} on ${when} (${r.timeZone}).${r.edited ? " Your edits were also recorded to improve future drafts." : ""}`;
   }, p(id));
 }
 

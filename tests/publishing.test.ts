@@ -3,6 +3,8 @@ import { contentHash } from "@/lib/crypto";
 import { composeFinalPost, escapeLittleText, toLittleText } from "@/server/services/publishing/compose";
 import { buildAuthorizationUrl, buildPostPayload, createPost, getPostMetric, type FetchLike } from "@/server/services/publishing/linkedin-client";
 import { checkPublishable, MAX_ATTEMPTS, publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo } from "@/server/services/publishing/publisher";
+import { nextOptimalSlot } from "@/server/services/publishing/schedule-slot";
+import { utcToLocalInput } from "@/lib/dates";
 
 describe("little text format", () => {
   it("escapes every reserved character", () => {
@@ -257,5 +259,61 @@ describe("publisher", () => {
     expect(r.status).toBe("needs_attention");
     expect(calls).toHaveLength(0);
     expect(state.schedule.at(-1)?.patch.status).toBe("needs_attention");
+  });
+});
+
+describe("nextOptimalSlot", () => {
+  it("picks Tuesday 09:00 IST when approved on a Sunday afternoon", () => {
+    // 2026-11-29 is a Sunday
+    const slot = nextOptimalSlot({
+      now: new Date("2026-11-29T11:20:00Z"), // 16:50 IST Sunday
+      timeZone: "Asia/Kolkata",
+      defaultPublishHour: 9,
+      targetPostsPerWeek: 2,
+      occupiedAt: [],
+    });
+    expect(utcToLocalInput(slot.toISOString(), "Asia/Kolkata")).toBe("2026-12-01T09:00"); // Tuesday
+  });
+
+  it("spaces a second approved post at least 48h away (Tuesday -> Thursday) at 2 posts/week", () => {
+    const first = nextOptimalSlot({
+      now: new Date("2026-11-29T11:20:00Z"),
+      timeZone: "Asia/Kolkata",
+      defaultPublishHour: 9,
+      targetPostsPerWeek: 2,
+      occupiedAt: [],
+    });
+    const second = nextOptimalSlot({
+      now: new Date("2026-11-29T11:20:00Z"),
+      timeZone: "Asia/Kolkata",
+      defaultPublishHour: 9,
+      targetPostsPerWeek: 2,
+      occupiedAt: [first.toISOString()],
+    });
+    expect(utcToLocalInput(second.toISOString(), "Asia/Kolkata")).toBe("2026-12-03T09:00"); // Thursday
+  });
+
+  it("uses Monday–Friday when targetPostsPerWeek is 5", () => {
+    const slot = nextOptimalSlot({
+      now: new Date("2026-11-29T11:20:00Z"), // Sunday
+      timeZone: "Asia/Kolkata",
+      defaultPublishHour: 9,
+      targetPostsPerWeek: 5,
+      occupiedAt: [],
+    });
+    expect(utcToLocalInput(slot.toISOString(), "Asia/Kolkata")).toBe("2026-11-30T09:00"); // Monday
+  });
+
+  it("never picks a slot less than 30 minutes from now", () => {
+    // Tuesday 08:45 IST -> should not pick Tuesday 09:00 (only 15m away), should pick Wednesday or Thursday
+    const slot = nextOptimalSlot({
+      now: new Date("2026-12-01T03:15:00Z"), // 08:45 IST Tuesday
+      timeZone: "Asia/Kolkata",
+      defaultPublishHour: 9,
+      targetPostsPerWeek: 2,
+      occupiedAt: [],
+    });
+    expect(slot.getTime()).toBeGreaterThan(new Date("2026-12-01T03:45:00Z").getTime());
+    expect(utcToLocalInput(slot.toISOString(), "Asia/Kolkata")).toBe("2026-12-02T09:00"); // Wednesday
   });
 });
