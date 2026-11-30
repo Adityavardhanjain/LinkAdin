@@ -303,6 +303,27 @@ export async function runGeneration(ctx: PipelineCtx) {
   let passed = 0;
   let failed = 0;
   let autoScheduled = 0;
+
+  // In full autopilot, also sweep any previously-created QA-passing drafts still waiting in pending_review.
+  if (!prefs.require_human_approval) {
+    const { data: waiting } = await ctx.db
+      .from("drafts")
+      .select("id")
+      .eq("user_id", ctx.userId)
+      .eq("status", "pending_review")
+      .eq("qa_passed", true)
+      .order("created_at", { ascending: true })
+      .limit(5);
+    for (const w of waiting ?? []) {
+      try {
+        await approveDraft(ctx, w.id as string);
+        autoScheduled++;
+      } catch (e) {
+        run.error(e, `Auto-schedule waiting draft ${w.id}`);
+      }
+    }
+  }
+
   for (const t of selected) {
     try {
       const r = await generateDraft(ctx, t.id, { autoRevise: true });

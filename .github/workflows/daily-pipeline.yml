@@ -2,8 +2,8 @@ name: Daily Editorial Pipeline
 
 on:
   schedule:
-    # 06:00 IST = 00:30 UTC daily
-    - cron: "30 0 * * *"
+    # 04:00 IST = 22:30 UTC daily (buffer for GitHub Actions cron queue delay before 09:00 IST publish)
+    - cron: "30 22 * * *"
   workflow_dispatch:
 
 concurrency:

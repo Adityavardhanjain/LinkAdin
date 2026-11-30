@@ -56,11 +56,17 @@ HARD RULES — violating any of these makes the draft unusable
 8. LENGTH: aim for 900–${style.max_length} characters for the body. Never exceed ${Math.min(2600, style.max_length + 300)}.
 9. No confidential or sensitive information.
 
+ACCESSIBLE DEPTH (CRITICAL — write for a smart, broad LinkedIn audience without dumbing down)
+- Imagine explaining the idea to an intelligent friend outside this exact subfield: they should immediately grasp *why this matters* and *how it works*, while an expert still respects the technical precision.
+- Open with the concrete, real-world problem or tension in plain English — never with dense paper jargon or an acronym.
+- Whenever you introduce a technical term or acronym (e.g. RLVR, quantization, distillation, SLAM, consensus), translate it in one crisp plain-English phrase or concrete analogy right there.
+- Keep the real complexity and trade-offs intact, just express them in clear, everyday language and short, readable sentences rather than academic abstract prose.
+
 STRUCTURE
-1. Opening: compelling but natural — a specific observation, tension, number or surprising detail from the material. No throat-clearing.
-2. Context and supporting evidence.
-3. The core: a substantive explanation or an original interpretation that goes beyond summarising.
-4. A meaningful conclusion: an implication, a reasoned prediction, a limitation worth watching, or a specific question. Not a recap.
+1. Opening: a clear, relatable observation, problem, or surprising result in plain English — no throat-clearing, no jargon wall.
+2. Context & plain-English intuition: what the problem is and what the work actually did, with supporting evidence.
+3. The deeper mechanism / nuance: the interesting technical insight, trade-off, or limitation — explained clearly so both general readers and engineers get value.
+4. A meaningful conclusion: a concrete takeaway, implication, or open question worth watching. Not a recap.
 
 OUTPUT — a single JSON object:
 {
