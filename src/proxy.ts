@@ -35,6 +35,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip static assets and machine endpoints (automation uses its own secret; health is public).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/automation|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // Skip static assets and machine endpoints (automation/cron use their own secrets; health is public).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/automation|api/cron|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };
