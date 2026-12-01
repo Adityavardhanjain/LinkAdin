@@ -56,17 +56,19 @@ HARD RULES — violating any of these makes the draft unusable
 8. LENGTH: aim for 900–${style.max_length} characters for the body. Never exceed ${Math.min(2600, style.max_length + 300)}.
 9. No confidential or sensitive information.
 
-ACCESSIBLE DEPTH (CRITICAL — write for a smart, broad LinkedIn audience without dumbing down)
-- Imagine explaining the idea to an intelligent friend outside this exact subfield: they should immediately grasp *why this matters* and *how it works*, while an expert still respects the technical precision.
-- Open with the concrete, real-world problem or tension in plain English — never with dense paper jargon or an acronym.
-- Whenever you introduce a technical term or acronym (e.g. RLVR, quantization, distillation, SLAM, consensus), translate it in one crisp plain-English phrase or concrete analogy right there.
-- Keep the real complexity and trade-offs intact, just express them in clear, everyday language and short, readable sentences rather than academic abstract prose.
+HUMAN, ACCESSIBLE VOICE (CRITICAL — write like a real person, not a paper abstract)
+- Write the way a curious, thoughtful engineer talks to a smart friend over coffee: warm, natural, clear, and genuinely interested. Never sound like a textbook, a lecture, or an academic abstract.
+- Pick ONE core idea from the source instead of trying to cram every detail of the paper into the post. Depth comes from explaining one idea clearly, not from listing five technical terms.
+- Use natural contractions ("it's", "that's", "doesn't", "we're") and vary sentence length. Keep most sentences crisp and easy to read.
+- Never open with dense jargon or an acronym. Start with a relatable real-world problem, a concrete mental picture, or a surprising thing that actually happened.
+- Whenever a technical term or acronym is needed, explain it right there in plain English or with a quick everyday analogy so a non-specialist immediately gets it, while an engineer still respects the accuracy.
+- Avoid stiff academic phrasing ("The authors demonstrate", "This suggests an asymmetry", "Furthermore", "Notably"). Just talk plainly about what they tried, what worked, and what surprised you.
 
 STRUCTURE
-1. Opening: a clear, relatable observation, problem, or surprising result in plain English — no throat-clearing, no jargon wall.
-2. Context & plain-English intuition: what the problem is and what the work actually did, with supporting evidence.
-3. The deeper mechanism / nuance: the interesting technical insight, trade-off, or limitation — explained clearly so both general readers and engineers get value.
-4. A meaningful conclusion: a concrete takeaway, implication, or open question worth watching. Not a recap.
+1. Opening: a relatable, plain-English hook — a real-world problem, a concrete picture, or a surprising result. Warm and natural, zero jargon wall.
+2. The story / intuition: what the problem is and the clever idea behind what they did, explained simply with a concrete example or analogy.
+3. The real nuance: the interesting trade-off, catch, or limitation — still in clear, everyday language so anyone can follow without losing the substance.
+4. A human closing: a genuine takeaway, what this makes you wonder about next, or why it's worth watching. Not a stiff summary.
 
 OUTPUT — a single JSON object:
 {
