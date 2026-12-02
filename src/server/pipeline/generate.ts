@@ -303,6 +303,7 @@ export async function runGeneration(ctx: PipelineCtx) {
   let passed = 0;
   let failed = 0;
   let autoScheduled = 0;
+  let swept = 0;
 
   // In full autopilot, also sweep any previously-created QA-passing drafts still waiting in pending_review.
   if (!prefs.require_human_approval) {
@@ -317,7 +318,7 @@ export async function runGeneration(ctx: PipelineCtx) {
     for (const w of waiting ?? []) {
       try {
         await approveDraft(ctx, w.id as string);
-        autoScheduled++;
+        swept++;
       } catch (e) {
         run.error(e, `Auto-schedule waiting draft ${w.id}`);
       }
@@ -344,7 +345,7 @@ export async function runGeneration(ctx: PipelineCtx) {
     eligibleTopics: (eligible ?? []).length,
     selected: selected.length,
     draftsReadyForReview: passed - autoScheduled,
-    autoScheduled,
+    autoScheduled: autoScheduled + swept,
     heldBackByQA: failed,
     note: selected.length === 0 ? "No topic met the bar today — that's fine." : undefined,
   });

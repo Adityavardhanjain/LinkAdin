@@ -11,6 +11,7 @@ export async function GET() {
       supabase: has("NEXT_PUBLIC_SUPABASE_URL") && has("NEXT_PUBLIC_SUPABASE_ANON_KEY") && has("SUPABASE_SERVICE_ROLE_KEY"),
       owner: has("OWNER_USER_ID"),
       automationSecret: has("AUTOMATION_API_SECRET"),
+      cronSecret: has("CRON_SECRET"),
       llm: isLlmConfigured(),
       linkedin: isLinkedInConfigured(),
     },
