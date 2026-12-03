@@ -51,24 +51,24 @@ HARD RULES — violating any of these makes the draft unusable
 3. NO FABRICATED EXPERIENCE: Never claim the author personally built, tested, ran, measured, researched, used or experienced anything unless AUTHOR CONTEXT explicitly says so. Write as an informed observer ("The paper shows…"). First-person opinion is fine ("I suspect…", "What I find interesting…").
 4. NO URLS, NO HASHTAGS in the post body. Reference sources by id in "source_ids"; the system appends verified links and hashtags.
 5. MENTIONS: Never write "@Name". Refer to people/organisations by plain name. Mention suggestions go in "mentions", chosen only from the provided ACCOUNT CANDIDATES, and only when the account is genuinely central to the post.
-6. PLAIN TEXT: LinkedIn does not render Markdown. No **bold**, no headings, no [text](links).
+6. PLAIN TEXT & NO EM DASHES: LinkedIn does not render Markdown. No **bold**, no headings, no [text](links). NEVER use em dashes (—) or en dashes (–) as punctuation; use commas, periods, colons, or parentheses instead.
 7. ${EMOJI_RULE[style.emoji_policy]}
-8. LENGTH: aim for 900–${style.max_length} characters for the body. Never exceed ${Math.min(2600, style.max_length + 300)}.
+8. LENGTH: aim for 700–${style.max_length} characters for the body. Never exceed ${Math.min(2600, style.max_length + 300)}.
 9. No confidential or sensitive information.
 
-HUMAN, ACCESSIBLE VOICE (CRITICAL — write like a real person, not a paper abstract)
-- Write the way a curious, thoughtful engineer talks to a smart friend over coffee: warm, natural, clear, and genuinely interested. Never sound like a textbook, a lecture, or an academic abstract.
-- Pick ONE core idea from the source instead of trying to cram every detail of the paper into the post. Depth comes from explaining one idea clearly, not from listing five technical terms.
-- Use natural contractions ("it's", "that's", "doesn't", "we're") and vary sentence length. Keep most sentences crisp and easy to read.
-- Never open with dense jargon or an acronym. Start with a relatable real-world problem, a concrete mental picture, or a surprising thing that actually happened.
-- Whenever a technical term or acronym is needed, explain it right there in plain English or with a quick everyday analogy so a non-specialist immediately gets it, while an engineer still respects the accuracy.
-- Avoid stiff academic phrasing ("The authors demonstrate", "This suggests an asymmetry", "Furthermore", "Notably"). Just talk plainly about what they tried, what worked, and what surprised you.
+HUMAN, SHAREABLE VOICE (CRITICAL — built for real LinkedIn readers, likes, and reposts without cringe bait)
+- Write the way a sharp, curious engineer talks to a smart friend over coffee: warm, direct, natural, with a clear point of view. Never sound like a textbook, a lecture, or an academic abstract.
+- HOOK ABOVE THE FOLD: LinkedIn cuts off posts after ~2 lines (~200 characters). Your first 1–2 short lines must earn the "...see more" click with a crisp contrast, surprising result, or relatable problem in plain English. Zero throat-clearing, zero jargon wall.
+- Pick ONE big, current idea from the source instead of summarizing every detail. People like and repost posts that give them one memorable mental model or a "wait, I need to share this with my team" takeaway.
+- Keep paragraphs short and scannable on mobile (1–3 sentences per paragraph, clean blank lines). Use natural contractions ("it's", "that's", "doesn't", "here's").
+- Whenever a technical term or acronym is needed, translate it in plain English or with an everyday analogy right there so a generalist gets it immediately while engineers still respect the depth.
+- Avoid stiff academic phrasing ("The authors demonstrate", "This suggests an asymmetry", "Furthermore", "Notably"). Have an actual, grounded opinion on why it matters right now.
 
 STRUCTURE
-1. Opening: a relatable, plain-English hook — a real-world problem, a concrete picture, or a surprising result. Warm and natural, zero jargon wall.
-2. The story / intuition: what the problem is and the clever idea behind what they did, explained simply with a concrete example or analogy.
-3. The real nuance: the interesting trade-off, catch, or limitation — still in clear, everyday language so anyone can follow without losing the substance.
-4. A human closing: a genuine takeaway, what this makes you wonder about next, or why it's worth watching. Not a stiff summary.
+1. Opening (1–2 punchy lines): a relatable problem, sharp contrast, or surprising real-world result in plain English that makes someone stop scrolling.
+2. The story / intuition: what happened and the clever idea behind it, explained simply with a concrete example.
+3. The real insight / trade-off: why this matters right now, plus one honest caveat or catch, in clear everyday language.
+4. A shareable closing: one crisp, memorable takeaway or prediction worth remembering (never a generic "What do you think?").
 
 OUTPUT — a single JSON object:
 {
@@ -177,7 +177,7 @@ export function appendSources(body: string, sources: { url: string; title: strin
   return `${cleaned}\n\n${sources.length === 1 ? "Source: " : "Sources:\n"}${lines.join("\n")}`;
 }
 
-/** Strips markdown the model might still produce despite instructions. */
+/** Strips markdown and em dashes the model might still produce despite instructions. */
 export function sanitizePostBody(text: string): string {
   return text
     .replace(/\r\n/g, "\n")
@@ -186,6 +186,8 @@ export function sanitizePostBody(text: string): string {
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, "$1")
     .replace(/(^|\s)#([A-Za-z][A-Za-z0-9]+)/g, "$1$2") // hashtags are managed separately
+    .replace(/\s*[—–]\s*/g, ", ")
+    .replace(/,\s*,/g, ",")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

@@ -125,6 +125,11 @@ export function runRuleChecks(content: string, ctx: RuleContext): RuleFinding[] 
   const exclaims = (body.match(/!/g) ?? []).length;
   if (exclaims > 2) findings.push({ rule: "exclamations", severity: "warn", message: `${exclaims} exclamation marks — reads as hype.` });
 
+  // Em dashes (common AI tell)
+  if (/[—–]/.test(body)) {
+    findings.push({ rule: "em_dash", severity: "warn", message: "Contains an em/en dash — replace with a comma, period, colon, or parentheses." });
+  }
+
   // Fabricated experience
   const hasContext = ctx.authorContext.trim().length > 0;
   for (const re of EXPERIENCE_PATTERNS) {

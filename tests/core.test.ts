@@ -96,8 +96,8 @@ describe("extractPage", () => {
 });
 
 describe("writing helpers", () => {
-  it("sanitizes markdown, inline hashtags and markdown links", () => {
-    expect(sanitizePostBody("## Title\n**Bold** and [link](https://x.com) #Tag\n\n\n\nEnd")).toBe("Title\nBold and link Tag\n\nEnd");
+  it("sanitizes markdown, inline hashtags, markdown links, and em dashes", () => {
+    expect(sanitizePostBody("## Title\n**Bold** and [link](https://x.com) #Tag — really\n\n\n\nEnd")).toBe("Title\nBold and link Tag, really\n\nEnd");
   });
 
   it("appends only provided source links", () => {

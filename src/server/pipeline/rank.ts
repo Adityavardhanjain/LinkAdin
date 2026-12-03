@@ -39,9 +39,9 @@ function assessmentPrompt(pillars: ContentPillar[]) {
 ${profile}
 
 Rate each candidate topic from 0-100 on:
-- novelty: genuinely new results/ideas vs. incremental, rehashed or announcement-only. Most items should be below 60. Reserve 80+ for clearly new findings, methods or data.
-- technical_depth: is there a mechanism, method or trade-off worth explaining? Marketing/product news without substance scores low.
-- discussion_potential: would thoughtful engineers/researchers want to discuss its implications? NOT clickbait potential, NOT controversy.
+- novelty: genuinely new, timely, current developments vs. incremental, stale, or rehashed news. Most items should be below 60. Reserve 80+ for fresh, notable findings, releases, or shifts happening right now.
+- technical_depth: is there a real mechanism, method or trade-off worth explaining clearly? Marketing fluff without substance scores low.
+- discussion_potential: would a broad technical and tech-curious LinkedIn audience stop scrolling, react, comment, or repost this to their team? Prioritize current, widely relatable topics (major AI releases, practical engineering lessons, widely felt bottlenecks, surprising space/science milestones) over hyper-niche academic sub-problems that only 50 researchers care about. Still NOT clickbait or fake controversy.
 - relevance: fit with the author's pillars, weighted by pillar priority.
 - evidence_strength: based ONLY on what the excerpt shows — concrete data, methods, primary origin. Vendor claims without data score low.
 
