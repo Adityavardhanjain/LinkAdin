@@ -15,21 +15,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      APP_URL: ${{ vars.APP_URL || 'https://link-adin.vercel.app' }}
+      APP_URL: ${{ secrets.APP_URL }}
       AUTOMATION_API_SECRET: ${{ secrets.AUTOMATION_API_SECRET }}
 
     steps:
-      - name: Check secret is configured
+      - name: Check secrets are configured
         run: |
-          if [ -z "$AUTOMATION_API_SECRET" ]; then
-            echo "Missing AUTOMATION_API_SECRET repository secret." >&2
+          if [ -z "$APP_URL" ] || [ -z "$AUTOMATION_API_SECRET" ]; then
+            echo "Missing APP_URL or AUTOMATION_API_SECRET repository secret." >&2
             exit 1
           fi
 
       - name: 1. Collect sources
         continue-on-error: true
         run: |
-          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/collect" \
+          curl --fail -sS -o /dev/null -w "HTTP %{http_code}\n" --max-time 300 -X POST "$APP_URL/api/automation/collect" \
             -H "x-automation-secret: $AUTOMATION_API_SECRET" \
             -H "content-type: application/json" \
             -d '{}'
@@ -37,7 +37,7 @@ jobs:
       - name: 2. Rank topics
         continue-on-error: true
         run: |
-          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/rank" \
+          curl --fail -sS -o /dev/null -w "HTTP %{http_code}\n" --max-time 300 -X POST "$APP_URL/api/automation/rank" \
             -H "x-automation-secret: $AUTOMATION_API_SECRET" \
             -H "content-type: application/json" \
             -d '{"limit": 80, "assessTop": 10}'
@@ -45,7 +45,7 @@ jobs:
       - name: 3a. Research dossiers (batch 1)
         continue-on-error: true
         run: |
-          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/research" \
+          curl --fail -sS -o /dev/null -w "HTTP %{http_code}\n" --max-time 300 -X POST "$APP_URL/api/automation/research" \
             -H "x-automation-secret: $AUTOMATION_API_SECRET" \
             -H "content-type: application/json" \
             -d '{"limit": 2}'
@@ -53,7 +53,7 @@ jobs:
       - name: 3b. Research dossiers (batch 2)
         continue-on-error: true
         run: |
-          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/research" \
+          curl --fail -sS -o /dev/null -w "HTTP %{http_code}\n" --max-time 300 -X POST "$APP_URL/api/automation/research" \
             -H "x-automation-secret: $AUTOMATION_API_SECRET" \
             -H "content-type: application/json" \
             -d '{"limit": 2}'
@@ -61,7 +61,7 @@ jobs:
       - name: 4. Generate drafts (may produce 0)
         continue-on-error: true
         run: |
-          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/generate" \
+          curl --fail -sS -o /dev/null -w "HTTP %{http_code}\n" --max-time 300 -X POST "$APP_URL/api/automation/generate" \
             -H "x-automation-secret: $AUTOMATION_API_SECRET" \
             -H "content-type: application/json" \
             -d '{}'
@@ -69,7 +69,7 @@ jobs:
       - name: 5. Evaluate drafts
         continue-on-error: true
         run: |
-          curl --fail-with-body -sS --max-time 300 -X POST "$APP_URL/api/automation/evaluate" \
+          curl --fail -sS -o /dev/null -w "HTTP %{http_code}\n" --max-time 300 -X POST "$APP_URL/api/automation/evaluate" \
             -H "x-automation-secret: $AUTOMATION_API_SECRET" \
             -H "content-type: application/json" \
             -d '{}'
@@ -77,7 +77,7 @@ jobs:
       - name: 6. Build digest summary
         continue-on-error: true
         run: |
-          curl --fail-with-body -sS --max-time 120 -X POST "$APP_URL/api/automation/digest" \
+          curl --fail -sS -o /dev/null -w "HTTP %{http_code}\n" --max-time 120 -X POST "$APP_URL/api/automation/digest" \
             -H "x-automation-secret: $AUTOMATION_API_SECRET" \
             -H "content-type: application/json" \
             -d '{}'

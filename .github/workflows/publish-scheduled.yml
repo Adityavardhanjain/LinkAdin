@@ -18,20 +18,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      APP_URL: ${{ vars.APP_URL || 'https://link-adin.vercel.app' }}
+      APP_URL: ${{ secrets.APP_URL }}
       AUTOMATION_API_SECRET: ${{ secrets.AUTOMATION_API_SECRET }}
 
     steps:
-      - name: Check secret is configured
+      - name: Check secrets are configured
         run: |
-          if [ -z "$AUTOMATION_API_SECRET" ]; then
-            echo "Missing AUTOMATION_API_SECRET repository secret." >&2
+          if [ -z "$APP_URL" ] || [ -z "$AUTOMATION_API_SECRET" ]; then
+            echo "Missing APP_URL or AUTOMATION_API_SECRET repository secret." >&2
             exit 1
           fi
 
       - name: Publish due approved posts (no blind HTTP retry)
         run: |
-          curl --fail-with-body -sS --max-time 180 -X POST "$APP_URL/api/automation/publish" \
+          curl --fail -sS -o /dev/null -w "HTTP %{http_code}\n" --max-time 180 -X POST "$APP_URL/api/automation/publish" \
             -H "x-automation-secret: $AUTOMATION_API_SECRET" \
             -H "content-type: application/json" \
             -d '{}'
