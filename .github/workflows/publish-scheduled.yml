@@ -2,11 +2,11 @@ name: Publish Scheduled Posts
 
 on:
   schedule:
-    # Weekday morning publish windows (09:05, 09:45, 10:30 IST = 03:35, 04:15, 05:00 UTC)
+    # Weekday morning publish windows (09:00, 09:15, 09:40 IST = 03:30, 03:45, 04:10 UTC)
     # Fewer daily runs avoids GitHub Actions throttling frequent */15 crons.
-    - cron: "35 3 * * 1-5"
-    - cron: "15 4 * * 1-5"
-    - cron: "0 5 * * 1-5"
+    - cron: "30 3 * * 1-5"
+    - cron: "45 3 * * 1-5"
+    - cron: "10 4 * * 1-5"
   workflow_dispatch:
 
 concurrency:

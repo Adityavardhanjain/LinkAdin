@@ -63,7 +63,7 @@ export interface ExtractedPage {
   images: ExtractedImage[];
 }
 
-const SKIP_IMAGE_RE = /(\.(svg|ico)(\?|$)|favicon|sprite|avatar|profile[-_]?pic|logo[-_.]|badge|button|pixel|tracker|1x1|spacer|gravatar|emoji|shields\.io)/i;
+const SKIP_IMAGE_RE = /(\.(svg|ico)(\?|$)|favicon|sprite|avatar|profile[-_]?pic|logo[-_.]|badge|button|pixel|tracker|1x1|spacer|gravatar|emoji|shields\.io|\/icons?\/|\/social\/|static\/browse|bibsonomy|mendeley|reddit|facebook|linkedin|twitter[-_]?icon|share[-_]?icon|author[-_]?photo)/i;
 
 function isCandidateImageUrl(url: string): boolean {
   if (!/^https?:\/\//.test(url)) return false;

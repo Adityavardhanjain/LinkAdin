@@ -84,7 +84,7 @@ describe("feed parsing", () => {
 
 describe("extractPage", () => {
   it("prefers <article>, strips scripts/nav, resolves links and extracts candidate images", () => {
-    const html = `<html><head><title>T</title><meta property="og:image" content="/hero.png"><meta property="article:published_time" content="2026-11-20T08:00:00Z"></head><body><nav>Menu</nav><article><h1>Heading</h1><script>evil()</script><p>Body &amp; text.</p><img src="/fig1.jpg" alt="Architecture diagram" width="800" height="400"><img src="/icon.svg" alt="icon"><a href="/paper.pdf">paper</a></article><footer>foot</footer></body></html>`;
+    const html = `<html><head><title>T</title><meta property="og:image" content="/hero.png"><meta property="article:published_time" content="2026-11-20T08:00:00Z"></head><body><nav>Menu</nav><article><h1>Heading</h1><script>evil()</script><p>Body &amp; text.</p><img src="/fig1.jpg" alt="Architecture diagram" width="800" height="400"><img src="https://arxiv.org/static/browse/0.3.4/images/icons/social/bibsonomy.png" alt="BibSonomy"><img src="/icon.svg" alt="icon"><a href="/paper.pdf">paper</a></article><footer>foot</footer></body></html>`;
     const p = extractPage(html, "https://site.example/post");
     expect(p.text).toContain("Body & text.");
     expect(p.text).not.toContain("evil");

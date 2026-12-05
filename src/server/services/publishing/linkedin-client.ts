@@ -114,38 +114,17 @@ export function buildPostPayload(authorUrn: string, commentary: string, media?: 
 }
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/gif"]);
+const MIN_IMAGE_BYTES = 10 * 1024; // Reject tiny <10 KB icons / social buttons / 1x1 pixels
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB safety cap
 
 /**
- * Downloads an image from a public URL and uploads it via the official LinkedIn
- * Images API (initializeUpload -> PUT binary). Returns the image URN or null on
- * failure so callers can gracefully fall back to text-only if needed.
+ * Uploads raw image bytes (JPG, PNG, or GIF) via the official LinkedIn Images API
+ * (initializeUpload -> PUT binary) and returns the `urn:li:image:...` identifier.
  */
-export async function uploadImageFromUrl(
-  opts: { accessToken: string; apiVersion: string; ownerUrn: string; imageUrl: string; timeoutMs?: number },
+export async function uploadImageBytes(
+  opts: { accessToken: string; apiVersion: string; ownerUrn: string; bytes: ArrayBuffer; contentType: string; timeoutMs?: number },
   fetchImpl: FetchLike = fetch,
 ): Promise<{ ok: true; imageUrn: string } | { ok: false; reason: string }> {
-  let bytes: ArrayBuffer;
-  let contentType: string;
-  try {
-    const imgRes = await fetchImpl(opts.imageUrl, {
-      headers: { accept: "image/jpeg,image/png,image/gif" },
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 15000),
-    });
-    if (!imgRes.ok) return { ok: false, reason: `Image fetch returned ${imgRes.status}` };
-    const rawType = (imgRes.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    contentType = rawType === "image/jpg" ? "image/jpeg" : rawType;
-    if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
-      return { ok: false, reason: `Unsupported image type "${rawType || "unknown"}" (LinkedIn accepts JPG, PNG, GIF)` };
-    }
-    bytes = await imgRes.arrayBuffer();
-    if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) {
-      return { ok: false, reason: `Image size ${bytes.byteLength} bytes out of range` };
-    }
-  } catch (e) {
-    return { ok: false, reason: `Could not download image: ${e instanceof Error ? e.message : String(e)}` };
-  }
-
   try {
     const initRes = await fetchImpl(IMAGES_URL, {
       method: "POST",
@@ -167,8 +146,8 @@ export async function uploadImageFromUrl(
 
     const putRes = await fetchImpl(uploadUrl, {
       method: "PUT",
-      headers: { authorization: `Bearer ${opts.accessToken}`, "content-type": contentType },
-      body: bytes,
+      headers: { authorization: `Bearer ${opts.accessToken}`, "content-type": opts.contentType },
+      body: opts.bytes,
       signal: AbortSignal.timeout(opts.timeoutMs ?? 20000),
     });
     if (!putRes.ok) return { ok: false, reason: `LinkedIn image upload PUT returned ${putRes.status}` };
@@ -176,6 +155,38 @@ export async function uploadImageFromUrl(
   } catch (e) {
     return { ok: false, reason: `LinkedIn image upload failed: ${e instanceof Error ? e.message : String(e)}` };
   }
+}
+
+/**
+ * Downloads an image from a public URL and uploads it via the official LinkedIn
+ * Images API. Rejects tiny icons (<10 KB) so callers can fall back to a generated card.
+ */
+export async function uploadImageFromUrl(
+  opts: { accessToken: string; apiVersion: string; ownerUrn: string; imageUrl: string; timeoutMs?: number },
+  fetchImpl: FetchLike = fetch,
+): Promise<{ ok: true; imageUrn: string } | { ok: false; reason: string }> {
+  let bytes: ArrayBuffer;
+  let contentType: string;
+  try {
+    const imgRes = await fetchImpl(opts.imageUrl, {
+      headers: { accept: "image/jpeg,image/png,image/gif" },
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 15000),
+    });
+    if (!imgRes.ok) return { ok: false, reason: `Image fetch returned ${imgRes.status}` };
+    const rawType = (imgRes.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    contentType = rawType === "image/jpg" ? "image/jpeg" : rawType;
+    if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
+      return { ok: false, reason: `Unsupported image type "${rawType || "unknown"}" (LinkedIn accepts JPG, PNG, GIF)` };
+    }
+    bytes = await imgRes.arrayBuffer();
+    if (bytes.byteLength < MIN_IMAGE_BYTES || bytes.byteLength > MAX_IMAGE_BYTES) {
+      return { ok: false, reason: `Image size ${bytes.byteLength} bytes out of range (min ${MIN_IMAGE_BYTES}B)` };
+    }
+  } catch (e) {
+    return { ok: false, reason: `Could not download image: ${e instanceof Error ? e.message : String(e)}` };
+  }
+
+  return uploadImageBytes({ ...opts, bytes, contentType }, fetchImpl);
 }
 
 /**

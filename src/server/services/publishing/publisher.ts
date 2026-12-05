@@ -14,6 +14,7 @@ import type { CreatePostOutcome, PostMedia } from "./linkedin-client";
 
 export interface PublishableDraft {
   id: string;
+  title?: string;
   status: string;
   approved_at: string | null;
   approved_content_hash: string | null;
@@ -22,6 +23,8 @@ export interface PublishableDraft {
   image_alt?: string | null;
   topic_id: string | null;
   pillar_id: string | null;
+  pillar_name?: string | null;
+  source_domain?: string | null;
   format: string | null;
   hashtags: string[]; // accepted
   mentions: (ComposeMention & { verified: boolean })[]; // accepted
@@ -47,6 +50,7 @@ export interface LinkedInGateway {
   /** Returns a valid token & member URN, or a reason publishing is unavailable. */
   getAccess(): Promise<{ ok: true; accessToken: string; memberUrn: string } | { ok: false; reason: string }>;
   uploadImage?(accessToken: string, ownerUrn: string, imageUrl: string): Promise<{ ok: true; imageUrn: string } | { ok: false; reason: string }>;
+  uploadGeneratedCard?(accessToken: string, ownerUrn: string, draft: PublishableDraft): Promise<{ ok: true; imageUrn: string } | { ok: false; reason: string }>;
   createPost(accessToken: string, authorUrn: string, commentary: string, media?: PostMedia): Promise<CreatePostOutcome>;
   postUrl(urn: string): string;
 }
@@ -107,10 +111,20 @@ export async function publishSchedule(
   await repo.updateDraftStatus(draft!.id, "publishing");
 
   let media: PostMedia | undefined;
-  if (draft!.image_url && linkedin.uploadImage) {
+  const badIconUrl = draft!.image_url && /(\/icons?\/|\/social\/|static\/browse|bibsonomy|mendeley|favicon)/i.test(draft!.image_url);
+  if (draft!.image_url && !badIconUrl && linkedin.uploadImage) {
     const up = await linkedin.uploadImage(access.accessToken, access.memberUrn, draft!.image_url);
-    if (up.ok) media = { id: up.imageUrn, altText: draft!.image_alt ?? undefined };
-    else console.warn(`[publish] image upload skipped for draft ${draft!.id}: ${up.reason}`);
+    if (up.ok) {
+      const cleanAlt = draft!.image_alt && !/^(\[uncaptioned|refer to caption)/i.test(draft!.image_alt.trim()) ? draft!.image_alt : draft!.title;
+      media = { id: up.imageUrn, altText: cleanAlt ?? undefined };
+    } else {
+      console.warn(`[publish] source image upload failed for draft ${draft!.id}: ${up.reason}`);
+    }
+  }
+  if (!media && linkedin.uploadGeneratedCard) {
+    const fallback = await linkedin.uploadGeneratedCard(access.accessToken, access.memberUrn, draft!);
+    if (fallback.ok) media = { id: fallback.imageUrn, altText: draft!.title ?? undefined };
+    else console.warn(`[publish] fallback card upload failed for draft ${draft!.id}: ${fallback.reason}`);
   }
 
   const outcome = await linkedin.createPost(access.accessToken, access.memberUrn, commentary, media);

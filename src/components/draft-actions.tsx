@@ -225,13 +225,14 @@ export function DraftImageControl({
 }) {
   return (
     <div className="space-y-3">
-      {imageUrl ? (
-        <div className="overflow-hidden rounded-lg border border-line bg-stone-50">
-          {/* eslint-disable-next-line @next/next/no-img-element -- external source image URL */}
-          <img src={imageUrl} alt={imageAlt ?? "Draft image"} className="max-h-52 w-full object-contain" />
-        </div>
-      ) : (
-        <p className="text-xs text-ink-faint">No image attached. Paste any public JPG/PNG/GIF URL (e.g. a diagram or figure from the source).</p>
+      <div className="overflow-hidden rounded-lg border border-line bg-stone-50">
+        {/* eslint-disable-next-line @next/next/no-img-element -- external source image or generated fallback card */}
+        <img src={imageUrl || `/api/og/draft/${draftId}`} alt={imageAlt ?? "Draft image"} className="max-h-52 w-full object-contain" />
+      </div>
+      {!imageUrl && (
+        <p className="text-[11px] text-ink-faint">
+          No figure found in the source — this auto-generated 1200×628 editorial insight card will be uploaded with the post unless you paste a custom image URL below.
+        </p>
       )}
       {editable && (
         <ActionForm action={updateDraftImageAction} hidden={{ draftId }} className="space-y-2">

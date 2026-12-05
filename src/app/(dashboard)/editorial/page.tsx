@@ -17,16 +17,9 @@ const VIEWS: Record<string, { label: string; statuses: string[] }> = {
 
 export default async function EditorialPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const sp = await searchParams;
-  const view = sp.view && VIEWS[sp.view] ? sp.view : "review";
   const { db } = await requireUser();
-  const [{ data: drafts }, { data: prefs }, counts] = await Promise.all([
-    db
-      .from("drafts")
-      .select("id, title, content, status, quality_score, qa_passed, format, version, created_at, updated_at, rejection_reason, topic_id")
-      .in("status", VIEWS[view].statuses)
-      .order("updated_at", { ascending: false })
-      .limit(100),
-    db.from("user_preferences").select("eligibility_threshold").single(),
+  const [{ data: prefs }, counts] = await Promise.all([
+    db.from("user_preferences").select("eligibility_threshold, require_human_approval").single(),
     Promise.all(
       Object.entries(VIEWS).map(async ([k, v]) => {
         const { count } = await db.from("drafts").select("id", { count: "exact", head: true }).in("status", v.statuses);
@@ -35,12 +28,33 @@ export default async function EditorialPage({ searchParams }: { searchParams: Pr
     ),
   ]);
   const countMap = Object.fromEntries(counts);
+  const view =
+    sp.view && VIEWS[sp.view]
+      ? sp.view
+      : countMap.review === 0 && countMap.approved > 0
+        ? "approved"
+        : "review";
+
+  const { data: drafts } = await db
+    .from("drafts")
+    .select("id, title, content, image_url, status, quality_score, qa_passed, format, version, created_at, updated_at, rejection_reason, topic_id")
+    .in("status", VIEWS[view].statuses)
+    .order("updated_at", { ascending: false })
+    .limit(100);
+
   const threshold = prefs?.eligibility_threshold ?? 80;
   const formatLabel = new Map(POST_FORMATS.map((f) => [f.value, f.label]));
 
   return (
     <>
-      <PageHeader title="Editorial" description="Every draft is evaluated before you see it. Nothing is published without your explicit approval." />
+      <PageHeader
+        title="Editorial"
+        description={
+          prefs?.require_human_approval === false
+            ? "Full autopilot is ON: drafts that pass every QA gate are automatically approved and scheduled for the next open weekday 09:00 slot."
+            : "Every draft is evaluated before you see it. Nothing is published without your explicit approval."
+        }
+      />
       <Tabs active={view} tabs={Object.entries(VIEWS).map(([k, v]) => ({ key: k, label: v.label, href: `/editorial?view=${k}`, count: countMap[k] }))} />
       {view === "held" && (
         <p className="-mt-2 mb-4 text-xs text-ink-soft">

@@ -14,14 +14,14 @@ const RUN_LABEL: Record<string, string> = {
 
 export default async function OverviewPage() {
   const { db } = await requireUser();
-  const { data: prefs } = await db.from("user_preferences").select("timezone, eligibility_threshold, target_posts_per_week").single();
+  const { data: prefs } = await db.from("user_preferences").select("timezone, eligibility_threshold, target_posts_per_week, require_human_approval").single();
   const tz = prefs?.timezone ?? "UTC";
   const threshold = prefs?.eligibility_threshold ?? 80;
+  const autopilot = prefs?.require_human_approval === false;
   const today = startOfDayInTz(new Date(), tz).toISOString();
   const weekAgo = daysAgoIso(7);
-  const monthAgo = daysAgoIso(30);
 
-  const [runs, topicsToday, topicsWeek, best, pending, published, metrics, publishedWeek] = await Promise.all([
+  const [runs, topicsToday, topicsWeek, best, pending, scheduledQueue, published, metrics, publishedWeek] = await Promise.all([
     db.from("research_runs").select("*").gte("started_at", today).order("started_at", { ascending: false }).limit(12),
     db.from("topics").select("id", { count: "exact", head: true }).gte("discovered_at", today),
     db.from("topics").select("id", { count: "exact", head: true }).gte("discovered_at", weekAgo),
@@ -34,8 +34,9 @@ export default async function OverviewPage() {
       .order("total_score", { ascending: false })
       .limit(6),
     db.from("drafts").select("id, title, quality_score, created_at, status, format").eq("status", "pending_review").order("created_at", { ascending: false }).limit(5),
+    db.from("publishing_schedule").select("id, draft_id, scheduled_for, draft:drafts(title, quality_score)").eq("status", "scheduled").order("scheduled_for", { ascending: true }).limit(5),
     db.from("published_posts").select("*").order("published_at", { ascending: false }).limit(5),
-    db.from("post_metrics").select("*").gte("captured_at", monthAgo).order("captured_at", { ascending: false }),
+    db.from("post_metrics").select("*").order("captured_at", { ascending: false }),
     db.from("published_posts").select("id", { count: "exact", head: true }).gte("published_at", weekAgo),
   ]);
 
@@ -61,12 +62,16 @@ export default async function OverviewPage() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Topics discovered today" value={topicsToday.count ?? 0} hint={`${topicsWeek.count ?? 0} this week`} />
-        <Stat label="Drafts awaiting approval" value={pending.data?.length ?? 0} hint="Human approval is always required" />
-        <Stat label="Published this week" value={publishedWeek.count ?? 0} hint={`Target: ${prefs?.target_posts_per_week ?? 2}`} />
+        {autopilot ? (
+          <Stat label="Scheduled queue" value={scheduledQueue.data?.length ?? 0} hint="Full autopilot ON (Mon–Fri 09:00)" />
+        ) : (
+          <Stat label="Drafts awaiting approval" value={pending.data?.length ?? 0} hint="Manual approval ON" />
+        )}
+        <Stat label="Published this week" value={publishedWeek.count ?? 0} hint={`Target: ${prefs?.target_posts_per_week ?? 5}/week`} />
         <Stat
-          label="Impressions (30 days)"
+          label="All-time impressions"
           value={impressions === null ? "—" : impressions.toLocaleString()}
-          hint={impressions === null ? "No analytics available yet" : `${engagements?.toLocaleString() ?? "—"} engagements · ${[...sources].map((s) => (s === "manual" ? "manual" : "API")).join(" + ")}`}
+          hint={impressions === null ? "No analytics synced yet" : `${engagements?.toLocaleString() ?? "—"} engagements · ${[...sources].map((s) => (s === "manual" ? "manual" : "API")).join(" + ")}`}
         />
       </div>
 
@@ -123,7 +128,10 @@ export default async function OverviewPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Drafts awaiting approval" action={<Link href="/editorial" className="text-xs text-accent">Editorial</Link>} />
+          <CardHeader
+            title={autopilot && !pending.data?.length ? "Upcoming scheduled posts" : "Drafts awaiting approval"}
+            action={<Link href="/editorial" className="text-xs text-accent">Editorial</Link>}
+          />
           {pending.data?.length ? (
             <ul className="divide-y divide-line">
               {(pending.data as Draft[]).map((d) => (
@@ -136,9 +144,24 @@ export default async function OverviewPage() {
                 </li>
               ))}
             </ul>
+          ) : scheduledQueue.data?.length ? (
+            <ul className="divide-y divide-line">
+              {scheduledQueue.data.map((s) => {
+                const d = (Array.isArray(s.draft) ? s.draft[0] : s.draft) as { title?: string; quality_score?: number | null } | null;
+                return (
+                  <li key={s.id as string} className="flex items-center gap-3 px-5 py-3">
+                    <ScoreBadge score={d?.quality_score} threshold={threshold} label="QA" />
+                    <Link href={`/editorial/${s.draft_id}`} className="line-clamp-1 flex-1 text-sm text-ink hover:text-accent">
+                      {d?.title ?? "Scheduled post"}
+                    </Link>
+                    <span className="text-xs text-ink-faint">{formatDate(s.scheduled_for as string, tz, true)}</span>
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
             <CardBody>
-              <p className="text-sm text-ink-soft">Nothing waiting. Drafts only appear when a topic clears the quality bar and passes QA.</p>
+              <p className="text-sm text-ink-soft">No upcoming drafts queued yet — the morning run will draft and schedule the next weekday post automatically.</p>
             </CardBody>
           )}
         </Card>

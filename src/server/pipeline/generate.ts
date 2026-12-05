@@ -269,18 +269,21 @@ export async function runGeneration(ctx: PipelineCtx) {
   const prefs = await loadPreferences(ctx);
   const startOfDay = startOfDayInTz(new Date(), prefs.timezone);
 
-  const [{ data: eligible }, { count: todayCount }, { count: pendingCount }, { data: pillars }, { data: published }] = await Promise.all([
+  const freshCutoff = new Date(Date.now() - prefs.topic_max_age_days * 86_400_000).toISOString();
+  const [{ data: eligible }, { count: todayCount }, { count: pendingCount }, { count: scheduledCount }, { data: pillars }, { data: published }] = await Promise.all([
     ctx.db
       .from("topics")
       .select("id, title, total_score, pillar_id")
       .eq("user_id", ctx.userId)
       .eq("status", "dossier_ready")
       .eq("eligible", true)
+      .gte("discovered_at", freshCutoff)
       .gte("total_score", prefs.eligibility_threshold)
       .order("total_score", { ascending: false })
       .limit(20),
     ctx.db.from("drafts").select("id", { count: "exact", head: true }).eq("user_id", ctx.userId).gte("created_at", startOfDay.toISOString()),
     ctx.db.from("drafts").select("id", { count: "exact", head: true }).eq("user_id", ctx.userId).eq("status", "pending_review"),
+    ctx.db.from("publishing_schedule").select("id", { count: "exact", head: true }).eq("user_id", ctx.userId).in("status", ["scheduled", "publishing"]),
     ctx.db.from("content_pillars").select("id, target_share").eq("user_id", ctx.userId).eq("active", true),
     ctx.db.from("published_posts").select("pillar_id").eq("user_id", ctx.userId).gte("published_at", new Date(Date.now() - 90 * 86_400_000).toISOString()),
   ]);
@@ -292,11 +295,17 @@ export async function runGeneration(ctx: PipelineCtx) {
     gap[p.id as string] = Number(p.target_share) - share;
   }
 
+  // In full autopilot, keep at most 2 upcoming scheduled posts queued so every weekday post reflects fresh 24-72h news instead of a week-old backlog.
+  const autopilotMaxScheduled = 2;
+  const effectivePending = prefs.require_human_approval ? (pendingCount ?? 0) : (scheduledCount ?? 0);
+  const effectiveMaxPending = prefs.require_human_approval ? prefs.max_pending_drafts : autopilotMaxScheduled;
+  const effectiveDailyCap = !prefs.require_human_approval && (scheduledCount ?? 0) >= 1 ? Math.min(1, prefs.max_drafts_per_day) : prefs.max_drafts_per_day;
+
   const selected = selectForDrafting((eligible ?? []) as { id: string; title: string; total_score: number | null; pillar_id: string | null }[], {
-    maxDraftsPerDay: prefs.max_drafts_per_day,
+    maxDraftsPerDay: effectiveDailyCap,
     draftsCreatedToday: todayCount ?? 0,
-    pendingDrafts: pendingCount ?? 0,
-    maxPendingDrafts: prefs.max_pending_drafts,
+    pendingDrafts: effectivePending,
+    maxPendingDrafts: effectiveMaxPending,
     pillarShareGap: gap,
   });
 

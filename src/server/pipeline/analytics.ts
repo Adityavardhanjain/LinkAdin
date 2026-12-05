@@ -15,9 +15,9 @@ const METRICS: { metric: AnalyticsMetric; column: string }[] = [
 ];
 
 /**
- * Pulls real post analytics from LinkedIn — ONLY if the app has been granted
- * r_member_postAnalytics and LINKEDIN_ENABLE_POST_ANALYTICS=true. Otherwise it
- * records nothing (metrics stay "unavailable"; never zero-filled or estimated).
+ * Pulls real lifetime post analytics from LinkedIn across all published posts
+ * whenever the connected token has `r_member_postAnalytics` (granted via LinkedIn's
+ * Community Management API product). Never fabricates or zero-fills unavailable metrics.
  */
 export async function runAnalyticsSync(ctx: PipelineCtx) {
   const run = await RunLogger.start(ctx, "analytics");
@@ -27,10 +27,16 @@ export async function runAnalyticsSync(ctx: PipelineCtx) {
   } catch (e) {
     return run.finish({ skipped: true, reason: (e as Error).message });
   }
-  if (!cfg.analyticsEnabled) return run.finish({ skipped: true, reason: "LINKEDIN_ENABLE_POST_ANALYTICS is not enabled" });
   const access = await getValidAccessToken(ctx.userId);
   if (!access.ok) return run.finish({ skipped: true, reason: access.reason });
-  if (!access.scopes.includes("r_member_postAnalytics")) return run.finish({ skipped: true, reason: "Token lacks r_member_postAnalytics" });
+
+  // Sync automatically whenever the token includes r_member_postAnalytics, or if explicitly enabled to probe.
+  if (!access.scopes.includes("r_member_postAnalytics") && !cfg.analyticsEnabled) {
+    return run.finish({
+      skipped: true,
+      reason: "Connected LinkedIn token lacks r_member_postAnalytics (request 'Community Management API' in your LinkedIn Developer App -> Products, then reconnect — or paste your LinkedIn Analytics CSV export on /analytics).",
+    });
+  }
 
   const admin = createAdminClient();
   const { data: posts } = await admin
@@ -38,8 +44,8 @@ export async function runAnalyticsSync(ctx: PipelineCtx) {
     .select("id, linkedin_post_urn")
     .eq("user_id", ctx.userId)
     .not("linkedin_post_urn", "is", null)
-    .gte("published_at", new Date(Date.now() - 60 * 86_400_000).toISOString())
-    .limit(30);
+    .order("published_at", { ascending: false })
+    .limit(200);
 
   let synced = 0;
   for (const p of posts ?? []) {

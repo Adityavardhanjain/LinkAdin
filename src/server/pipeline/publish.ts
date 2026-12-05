@@ -1,7 +1,8 @@
 import "server-only";
 import { getLinkedInConfig } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
-import { createPost, postUrlFromUrn, uploadImageFromUrl } from "@/server/services/publishing/linkedin-client";
+import { renderEditorialCardPng } from "@/server/services/publishing/card-image";
+import { createPost, postUrlFromUrn, uploadImageBytes, uploadImageFromUrl } from "@/server/services/publishing/linkedin-client";
 import { publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo, type PublishResult } from "@/server/services/publishing/publisher";
 import { getValidAccessToken } from "@/server/services/publishing/tokens";
 import { RunLogger, type PipelineCtx } from "./context";
@@ -11,12 +12,23 @@ export async function loadPublishableDraft(userId: string, draftId: string): Pro
   const admin = createAdminClient();
   const { data: d } = await admin.from("drafts").select("*").eq("id", draftId).eq("user_id", userId).maybeSingle();
   if (!d) return null;
-  const [{ data: tags }, { data: mentions }] = await Promise.all([
+  const [{ data: tags }, { data: mentions }, { data: pillar }] = await Promise.all([
     admin.from("hashtag_suggestions").select("tag, created_at").eq("draft_id", draftId).eq("accepted", true).order("created_at"),
     admin.from("mention_suggestions").select("accepted, account:account_registry(name, entity_urn, urn_verified)").eq("draft_id", draftId).eq("accepted", true),
+    d.pillar_id ? admin.from("content_pillars").select("name").eq("id", d.pillar_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  const firstSourceUrl = ((d.source_links as { url?: string }[] | null) ?? [])[0]?.url ?? null;
+  let sourceDomain: string | null = null;
+  if (firstSourceUrl) {
+    try {
+      sourceDomain = new URL(firstSourceUrl).hostname;
+    } catch {
+      sourceDomain = null;
+    }
+  }
   return {
     id: d.id,
+    title: d.title ?? "",
     status: d.status,
     approved_at: d.approved_at,
     approved_content_hash: d.approved_content_hash,
@@ -25,6 +37,8 @@ export async function loadPublishableDraft(userId: string, draftId: string): Pro
     image_alt: d.image_alt ?? null,
     topic_id: d.topic_id,
     pillar_id: d.pillar_id,
+    pillar_name: (pillar?.name as string | undefined) ?? null,
+    source_domain: sourceDomain,
     format: d.format,
     hashtags: (tags ?? []).map((t) => t.tag as string),
     mentions: (mentions ?? [])
@@ -94,6 +108,24 @@ export function linkedInGateway(userId: string): LinkedInGateway {
     },
     uploadImage: (accessToken, ownerUrn, imageUrl) =>
       uploadImageFromUrl({ accessToken, apiVersion: getLinkedInConfig().apiVersion, ownerUrn, imageUrl }),
+    async uploadGeneratedCard(accessToken, ownerUrn, draft) {
+      try {
+        const firstParagraph =
+          draft.content
+            .split(/\n\s*\n/)
+            .map((p) => p.trim())
+            .find((p) => p.length > 30 && !/^Sources?:/i.test(p)) ?? "";
+        const bytes = await renderEditorialCardPng({
+          pillar: draft.pillar_name,
+          title: draft.title || "Technical Insight",
+          takeaway: firstParagraph,
+          sourceDomain: draft.source_domain,
+        });
+        return uploadImageBytes({ accessToken, apiVersion: getLinkedInConfig().apiVersion, ownerUrn, bytes, contentType: "image/png" });
+      } catch (e) {
+        return { ok: false, reason: e instanceof Error ? e.message : String(e) };
+      }
+    },
     createPost: (accessToken, authorUrn, commentary, media) =>
       createPost({ accessToken, apiVersion: getLinkedInConfig().apiVersion, authorUrn, commentary, media }),
     postUrl: postUrlFromUrn,

@@ -82,12 +82,10 @@ export function DraftEditor({
                 </div>
               </div>
               <PreviewText text={final} mentions={mentionNames} />
-              {imageUrl && (
-                <div className="mt-3 overflow-hidden rounded-md border border-line bg-stone-50">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- external source image URL */}
-                  <img src={imageUrl} alt={imageAlt ?? "Post image"} className="max-h-80 w-full object-contain" />
-                </div>
-              )}
+              <div className="mt-3 overflow-hidden rounded-md border border-line bg-stone-50">
+                {/* eslint-disable-next-line @next/next/no-img-element -- source image or generated fallback card */}
+                <img src={imageUrl || `/api/og/draft/${draftId}`} alt={imageAlt ?? "Post image"} className="max-h-80 w-full object-contain" />
+              </div>
             </div>
           </div>
         </>

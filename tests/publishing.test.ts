@@ -255,6 +255,28 @@ describe("publisher", () => {
     expect(state.draftStatus.at(-1)).toBe("failed");
   });
 
+  it("falls back to generated card image when draft has no source image or has a social icon URL", async () => {
+    let mediaPassed: unknown = null;
+    const gw: LinkedInGateway = {
+      getAccess: async () => ({ ok: true, accessToken: "tok", memberUrn: "urn:li:person:me" }),
+      uploadImage: async () => ({ ok: false, reason: "should not be called for social icon" }),
+      uploadGeneratedCard: async () => ({ ok: true, imageUrn: "urn:li:image:card99" }),
+      createPost: async (_t, _a, _c, media) => {
+        mediaPassed = media;
+        return { kind: "success", postUrn: "urn:li:share:55", status: 201 };
+      },
+      postUrl: (urn) => `https://www.linkedin.com/feed/update/${urn}/`,
+    };
+    const d = approvedDraft({
+      title: "FrontierCS 2",
+      image_url: "https://arxiv.org/static/browse/0.3.4/images/icons/social/bibsonomy.png",
+    });
+    const { repo } = memoryRepo(d);
+    const r = await publishSchedule(schedule, { repo, linkedin: gw });
+    expect(r.status).toBe("published");
+    expect(mediaPassed).toEqual({ id: "urn:li:image:card99", altText: "FrontierCS 2" });
+  });
+
   it("does not publish when LinkedIn is not connected (pending integration)", async () => {
     const { repo, state } = memoryRepo(approvedDraft());
     const { gw, calls } = gateway([], { ok: false, reason: "LinkedIn account is not connected" });

@@ -3,8 +3,9 @@ import { formatDate } from "@/lib/dates";
 import { POST_FORMATS, type ContentPillar, type PostMetrics, type PublishedPost } from "@/lib/types";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { DataSourceBadge } from "@/components/badges";
-import { Card, CardBody, CardHeader, EmptyState, ExternalLink, Input, Notice, PageHeader, Stat } from "@/components/ui";
-import { addManualMetricsAction } from "@/app/actions/analytics";
+import { Card, CardBody, CardHeader, EmptyState, ExternalLink, Field, Input, Notice, PageHeader, Stat, Textarea } from "@/components/ui";
+import { addManualMetricsAction, importAnalyticsCsvAction, syncLinkedInAnalyticsNowAction } from "@/app/actions/analytics";
+import { learnNowAction } from "@/app/actions/pipeline";
 import { getConnectionStatus } from "@/server/services/publishing/tokens";
 
 export const metadata = { title: "Analytics" };
@@ -23,7 +24,7 @@ const n = (v: number | null | undefined) => (v === null || v === undefined ? <sp
 export default async function AnalyticsPage() {
   const { db, user } = await requireUser();
   const [{ data: posts }, { data: metrics }, { data: pillars }, { data: prefs }, conn] = await Promise.all([
-    db.from("published_posts").select("*").order("published_at", { ascending: false }).limit(200),
+    db.from("published_posts").select("*").order("published_at", { ascending: false }).limit(1000),
     db.from("post_metrics").select("*").order("captured_at", { ascending: false }),
     db.from("content_pillars").select("id, name"),
     db.from("user_preferences").select("timezone").single(),
@@ -65,14 +66,64 @@ export default async function AnalyticsPage() {
     <>
       <PageHeader title="Analytics" description="Performance of what you've published. Every number is labelled with where it came from — nothing is estimated or zero-filled." />
 
-      <div className="mb-6">
+      <div className="mb-6 space-y-4">
         {conn.canReadAnalytics ? (
-          <Notice tone="good" title="LinkedIn analytics connected">Metrics are synced daily from the memberCreatorPostAnalytics API (via the analytics workflow).</Notice>
+          <Notice tone="good" title="LinkedIn analytics connected">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>Metrics sync daily from LinkedIn&apos;s memberCreatorPostAnalytics API across all your published posts.</span>
+              <ActionForm action={syncLinkedInAnalyticsNowAction}>
+                <SubmitButton size="sm" pendingText="Syncing…">Sync from LinkedIn now</SubmitButton>
+              </ActionForm>
+            </div>
+          </Notice>
         ) : (
-          <Notice tone="neutral" title="Retrieved analytics unavailable">
-            Automatic metrics require LinkedIn&apos;s <code className="font-mono">r_member_postAnalytics</code> permission, which your app {conn.connected ? "has not been granted" : "is not connected with"}. You can enter metrics manually from LinkedIn&apos;s post analytics; they are labelled “Manual”.
+          <Notice tone="warn" title="Why automatic LinkedIn API analytics aren't active yet (and 2 ways to fix it)">
+            LinkedIn&apos;s self-serve <em>Share on LinkedIn</em> product only grants <code className="font-mono">w_member_social</code> (posting). Reading post impressions/likes/reposts via API requires LinkedIn&apos;s restricted <strong>Community Management API</strong> (<code className="font-mono">r_member_postAnalytics</code>):
+            <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-xs">
+              <li>
+                <strong>Automatic API sync:</strong> In your <ExternalLink href="https://www.linkedin.com/developers/apps">LinkedIn Developer App</ExternalLink> → <strong>Products</strong> tab, request <strong>Community Management API</strong>. Once LinkedIn approves it, add <code className="font-mono">r_member_postAnalytics</code> to <code className="font-mono">LINKEDIN_SCOPES</code> in Vercel and click <strong>Reconnect</strong> in Settings.
+              </li>
+              <li>
+                <strong>10-second bulk paste (works right now):</strong> On LinkedIn, open your profile → <strong>Analytics → Post impressions → Export</strong>, and paste the Top Posts rows below (or enter numbers inline on any post). Every Sunday (or when you click <strong>Optimize prompts now</strong>), all historical posts are analyzed together to auto-refine your prompts!
+              </li>
+            </ol>
           </Notice>
         )}
+
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader title="Bulk import LinkedIn Analytics export" subtitle="Paste CSV or tab-separated rows (Post URL, Impressions, Reactions/Likes, Comments, Reposts)" />
+            <CardBody>
+              <ActionForm action={importAnalyticsCsvAction} className="space-y-2" resetOnSuccess>
+                <Field label="CSV / TSV rows">
+                  <Textarea
+                    name="csv"
+                    rows={3}
+                    placeholder={"Post URL,Impressions,Reactions,Comments,Reposts\nhttps://www.linkedin.com/feed/update/urn:li:share:7534101551699619840/,1420,38,6,9"}
+                    className="font-mono text-xs"
+                  />
+                </Field>
+                <SubmitButton size="sm" variant="secondary" pendingText="Importing…">
+                  Import metrics
+                </SubmitButton>
+              </ActionForm>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="All-time prompt evolution" subtitle="Runs automatically every Sunday at 20:00 IST" />
+            <CardBody className="space-y-3 text-xs text-ink-soft">
+              <p>
+                Analyzes <strong>all</strong> historical published posts (weighting reposts &amp; likes, format, pillar, length, and opening hooks) and auto-updates your writing prompt rules and preferred formats.
+              </p>
+              <ActionForm action={learnNowAction}>
+                <SubmitButton size="sm" variant="primary" className="w-full" pendingText="Analyzing all-time data…">
+                  Analyze all-time data &amp; update prompts now
+                </SubmitButton>
+              </ActionForm>
+            </CardBody>
+          </Card>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
