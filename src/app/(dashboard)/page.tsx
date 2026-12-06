@@ -21,7 +21,7 @@ export default async function OverviewPage() {
   const today = startOfDayInTz(new Date(), tz).toISOString();
   const weekAgo = daysAgoIso(7);
 
-  const [runs, topicsToday, topicsWeek, best, pending, scheduledQueue, published, metrics, publishedWeek] = await Promise.all([
+  const [runs, topicsToday, topicsWeek, best, pending, scheduledQueue, published, publishedDrafts, metrics, publishedWeek] = await Promise.all([
     db.from("research_runs").select("*").gte("started_at", today).order("started_at", { ascending: false }).limit(12),
     db.from("topics").select("id", { count: "exact", head: true }).gte("discovered_at", today),
     db.from("topics").select("id", { count: "exact", head: true }).gte("discovered_at", weekAgo),
@@ -36,9 +36,18 @@ export default async function OverviewPage() {
     db.from("drafts").select("id, title, quality_score, created_at, status, format").eq("status", "pending_review").order("created_at", { ascending: false }).limit(5),
     db.from("publishing_schedule").select("id, draft_id, scheduled_for, draft:drafts(title, quality_score)").eq("status", "scheduled").order("scheduled_for", { ascending: true }).limit(5),
     db.from("published_posts").select("*").order("published_at", { ascending: false }).limit(5),
+    db.from("drafts").select("id, generation_meta").eq("status", "published").limit(500),
     db.from("post_metrics").select("*").order("captured_at", { ascending: false }),
     db.from("published_posts").select("id", { count: "exact", head: true }).gte("published_at", weekAgo),
   ]);
+
+  let totalUniqueClicks = 0;
+  let totalClicks = 0;
+  for (const d of publishedDrafts.data ?? []) {
+    const cs = ((d.generation_meta as Record<string, unknown> | null)?.click_stats as { unique_clicks?: number; total_clicks?: number } | undefined);
+    totalUniqueClicks += cs?.unique_clicks ?? 0;
+    totalClicks += cs?.total_clicks ?? 0;
+  }
 
   const runRows = (runs.data ?? []) as ResearchRun[];
   const latestByPost = new Map<string, PostMetrics>();
@@ -50,7 +59,6 @@ export default async function OverviewPage() {
   };
   const impressions = sum("impressions");
   const engagements = [sum("reactions"), sum("comments"), sum("reposts")].reduce<number | null>((a, b) => (b === null ? a : (a ?? 0) + b), null);
-  const sources = new Set(latest.map((m) => m.data_source));
 
   return (
     <>
@@ -69,9 +77,13 @@ export default async function OverviewPage() {
         )}
         <Stat label="Published this week" value={publishedWeek.count ?? 0} hint={`Target: ${prefs?.target_posts_per_week ?? 5}/week`} />
         <Stat
-          label="All-time impressions"
-          value={impressions === null ? "—" : impressions.toLocaleString()}
-          hint={impressions === null ? "No analytics synced yet" : `${engagements?.toLocaleString() ?? "—"} engagements · ${[...sources].map((s) => (s === "manual" ? "manual" : "API")).join(" + ")}`}
+          label={impressions === null ? "Reader clicks (auto)" : "All-time impressions"}
+          value={impressions === null ? totalUniqueClicks.toLocaleString() : impressions.toLocaleString()}
+          hint={
+            impressions === null
+              ? `${totalClicks.toLocaleString()} total source clicks · automatic /go tracking`
+              : `${engagements?.toLocaleString() ?? "—"} engagements · ${totalUniqueClicks.toLocaleString()} clicks`
+          }
         />
       </div>
 

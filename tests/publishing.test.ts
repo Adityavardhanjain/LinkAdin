@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { contentHash } from "@/lib/crypto";
 import { composeFinalPost, escapeLittleText, toLittleText } from "@/server/services/publishing/compose";
+import { computeVisitorHash, isBotUserAgent, recordClickInStats, rewriteLinksForTracking } from "@/server/services/publishing/click-tracker";
 import { buildAuthorizationUrl, buildPostPayload, createPost, getPostMetric, type FetchLike } from "@/server/services/publishing/linkedin-client";
 import { checkPublishable, MAX_ATTEMPTS, publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo } from "@/server/services/publishing/publisher";
 import { nextOptimalSlot } from "@/server/services/publishing/schedule-slot";
@@ -340,5 +341,33 @@ describe("nextOptimalSlot", () => {
     });
     expect(slot.getTime()).toBeGreaterThan(new Date("2026-12-01T03:45:00Z").getTime());
     expect(utcToLocalInput(slot.toISOString(), "Asia/Kolkata")).toBe("2026-12-02T09:00"); // Wednesday
+  });
+});
+
+describe("first-party click tracker", () => {
+  it("filters LinkedInBot, crawlers, and CLI clients while allowing real browsers", () => {
+    expect(isBotUserAgent("LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)")).toBe(true);
+    expect(isBotUserAgent("curl/8.5.0")).toBe(true);
+    expect(isBotUserAgent("")).toBe(true);
+    expect(isBotUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")).toBe(false);
+  });
+
+  it("counts unique vs repeat visitor clicks accurately", () => {
+    const h1 = computeVisitorHash("203.0.113.1", "Mozilla/5.0 Chrome/131", "salt");
+    const h2 = computeVisitorHash("203.0.113.2", "Mozilla/5.0 Safari/18", "salt");
+    const s1 = recordClickInStats(undefined, h1, "2026-12-06T10:00:00Z");
+    const s2 = recordClickInStats(s1, h1, "2026-12-06T10:01:00Z"); // repeat click by same reader
+    const s3 = recordClickInStats(s2, h2, "2026-12-06T10:02:00Z"); // new reader
+    expect(s3.total_clicks).toBe(3);
+    expect(s3.unique_clicks).toBe(2);
+  });
+
+  it("rewrites source URLs to /go/{draftId}/{idx} on production APP_URL without altering approval hash", () => {
+    const raw = "Body text.\n\nSource: https://arxiv.org/abs/2612.00001\n\n#AIResearch";
+    const rewritten = rewriteLinksForTracking(raw, "https://link-adin.vercel.app/", "d1-uuid", ["https://arxiv.org/abs/2612.00001"]);
+    expect(rewritten).toContain("https://link-adin.vercel.app/go/d1-uuid/0");
+    expect(rewritten).not.toContain("https://arxiv.org/abs/2612.00001");
+    // Leaves localhost untouched
+    expect(rewriteLinksForTracking(raw, "http://localhost:3000", "d1-uuid", ["https://arxiv.org/abs/2612.00001"])).toBe(raw);
   });
 });

@@ -1,5 +1,5 @@
 import "server-only";
-import { getLinkedInConfig } from "@/lib/env";
+import { env, getLinkedInConfig } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
 import { renderEditorialCardPng } from "@/server/services/publishing/card-image";
 import { createPost, postUrlFromUrn, uploadImageBytes, uploadImageFromUrl } from "@/server/services/publishing/linkedin-client";
@@ -17,7 +17,10 @@ export async function loadPublishableDraft(userId: string, draftId: string): Pro
     admin.from("mention_suggestions").select("accepted, account:account_registry(name, entity_urn, urn_verified)").eq("draft_id", draftId).eq("accepted", true),
     d.pillar_id ? admin.from("content_pillars").select("name").eq("id", d.pillar_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
-  const firstSourceUrl = ((d.source_links as { url?: string }[] | null) ?? [])[0]?.url ?? null;
+  const sourceUrls = ((d.source_links as { url?: string }[] | null) ?? [])
+    .map((s) => s.url ?? "")
+    .filter(Boolean);
+  const firstSourceUrl = sourceUrls[0] ?? null;
   let sourceDomain: string | null = null;
   if (firstSourceUrl) {
     try {
@@ -39,6 +42,8 @@ export async function loadPublishableDraft(userId: string, draftId: string): Pro
     pillar_id: d.pillar_id,
     pillar_name: (pillar?.name as string | undefined) ?? null,
     source_domain: sourceDomain,
+    source_urls: sourceUrls,
+    app_url: env.appUrl(),
     format: d.format,
     hashtags: (tags ?? []).map((t) => t.tag as string),
     mentions: (mentions ?? [])
