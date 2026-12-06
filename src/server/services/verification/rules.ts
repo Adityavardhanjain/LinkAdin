@@ -101,9 +101,9 @@ export function runRuleChecks(content: string, ctx: RuleContext): RuleFinding[] 
   const maxEmoji = ctx.style.emoji_policy === "none" ? 0 : ctx.style.emoji_policy === "none_or_one" ? 1 : 3;
   if (emojis > maxEmoji) findings.push({ rule: "emoji", severity: "warn", message: `${emojis} emojis (policy allows ${maxEmoji}).` });
 
-  // Bullets
+  // Bullets (allow crisp 3-5 item takeaways/stats; only warn on excessive bullet walls)
   const bullets = (body.match(/^\s*([-•*▪●✅👉→]|\d+[.)])\s+/gmu) ?? []).length;
-  if (bullets >= 4) findings.push({ rule: "bullets", severity: "warn", message: `${bullets} bullet lines — prefer prose unless structure genuinely helps.` });
+  if (bullets >= 8) findings.push({ rule: "bullets", severity: "warn", message: `${bullets} bullet lines — keep lists tight (3–5 items max).` });
 
   // Opening
   const firstLine = body.split("\n").find((l) => l.trim())?.trim() ?? "";

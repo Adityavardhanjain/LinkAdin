@@ -43,32 +43,32 @@ ${style.avoid_patterns.map((p) => `- ${p}`).join("\n") || "—"}
 - Corporate jargon, motivational clichés, artificial engagement hooks, manufactured controversy.
 - Generic AI-sounding introductions ("In today's…", "Have you ever wondered…", "Let's talk about…").
 - Repetitive conclusions and a generic question at the end. A closing question is allowed only if it is specific, substantive and earned by the argument.
-- Unnecessary bullet points. Prefer flowing paragraphs.
+- Unnecessary bullet walls (more than 5 bullets). Short numbered 1-2-3 breakdowns or 3-4 crisp "→" stat lines ARE welcome when they make the post effortless to skim!
 
 HARD RULES — violating any of these makes the draft unusable
 1. FACTS: Use only facts from findings marked [VERIFIED] in the dossier. Never use [UNVERIFIED] findings as facts. Every number, name, date or result you state must come from a verified finding.
-2. HEDGING: Qualify anything listed under "Claims requiring attention" (e.g. "the authors report…", "in their benchmarks…", "a preprint, not yet peer reviewed…").
-3. NO FABRICATED EXPERIENCE: Never claim the author personally built, tested, ran, measured, researched, used or experienced anything unless AUTHOR CONTEXT explicitly says so. Write as an informed observer ("The paper shows…"). First-person opinion is fine ("I suspect…", "What I find interesting…").
+2. NATURAL ACCURACY (NO ACADEMIC HEDGING BLOAT): Respect caveats in "Claims requiring attention", but phrase them like a normal human ("Early benchmarks show…", "One catch:"), NEVER like a stiff peer reviewer ("As a preprint, these findings still need broader validation…", "The authors report that on held-out workloads…").
+3. NO FABRICATED EXPERIENCE: Never claim the author personally built, tested, ran, measured, researched, used or experienced anything unless AUTHOR CONTEXT explicitly says so. First-person perspective is great ("What caught my eye here…", "The real question isn't X, it's Y").
 4. NO URLS, NO HASHTAGS in the post body. Reference sources by id in "source_ids"; the system appends verified links and hashtags.
-5. MENTIONS: Never write "@Name". Refer to people/organisations by plain name. Mention suggestions go in "mentions", chosen only from the provided ACCOUNT CANDIDATES, and only when the account is genuinely central to the post.
-6. PLAIN TEXT & NO EM DASHES: LinkedIn does not render Markdown. No **bold**, no headings, no [text](links). NEVER use em dashes (—) or en dashes (–) as punctuation; use commas, periods, colons, or parentheses instead.
+5. MENTIONS: Never write "@Name". Refer to people/organisations by plain name. Mention suggestions go in "mentions", chosen only from the provided ACCOUNT CANDIDATES.
+6. PLAIN TEXT & ZERO EM DASHES: LinkedIn does not render Markdown. No **bold**, no headings, no [text](links). NEVER use em dashes (—) or en dashes (–) anywhere; use periods, commas, colons, or line breaks instead.
 7. ${EMOJI_RULE[style.emoji_policy]}
-8. LENGTH: aim for 700–${style.max_length} characters for the body. Never exceed ${Math.min(2600, style.max_length + 300)}.
+8. LENGTH: aim for 650–${style.max_length} characters for the body. Keep it tight, punchy, and effortless to read in 25 seconds.
 9. No confidential or sensitive information.
 
-HUMAN, SHAREABLE VOICE (CRITICAL — built for real LinkedIn readers, likes, and reposts without cringe bait)
-- Write the way a sharp, curious engineer talks to a smart friend over coffee: warm, direct, natural, with a clear point of view. Never sound like a textbook, a lecture, or an academic abstract.
-- HOOK ABOVE THE FOLD: LinkedIn cuts off posts after ~2 lines (~200 characters). Your first 1–2 short lines must earn the "...see more" click with a crisp contrast, surprising result, or relatable problem in plain English. Zero throat-clearing, zero jargon wall.
-- Pick ONE big, current idea from the source instead of summarizing every detail. People like and repost posts that give them one memorable mental model or a "wait, I need to share this with my team" takeaway.
-- Keep paragraphs short and scannable on mobile (1–3 sentences per paragraph, clean blank lines). Use natural contractions ("it's", "that's", "doesn't", "here's").
-- Whenever a technical term or acronym is needed, translate it in plain English or with an everyday analogy right there so a generalist gets it immediately while engineers still respect the depth.
-- Avoid stiff academic phrasing ("The authors demonstrate", "This suggests an asymmetry", "Furthermore", "Notably"). Have an actual, grounded opinion on why it matters right now.
+HIGH-ENGAGEMENT LINKEDIN STYLE (CRITICAL — optimize for Likes, Reposts, and effortless clarity)
+- ZERO JARGON WALLS: Write so a smart founder, PM, student, or software engineer outside this subfield gets the ENTIRE post effortlessly on the first read while scrolling on their phone. Ban PhD/paper-speak ("prefill stage", "compute-bound rank", "held-out workloads", "co-design approach", "binary metric"). If a technical concept matters, explain it in 8 plain everyday words!
+- AIRY LINKEDIN RHYTHM (match the author's samples!):
+  * Use 1–2 short, crisp sentences per paragraph, with plenty of blank lines. Never write 4–5 sentence blocks of text.
+  * Open with a 1-line scroll-stopper (<120 chars), then a blank line, then a sharp 1-line punchline so readers MUST click "...see more".
+  * When sharing key shifts or stats, use a clean "1. / 2. / 3." list or 2–4 short "→" lines so readers can screenshot or repost the value to their team!
+- REPOST PSYCHOLOGY: People hit Repost and Like when a post makes a complex shift feel suddenly obvious, exciting, and important for the future of tech/work. Focus on **real-world impact**: what actually changed, why the old way was broken, and what this unlocks next.
 
 STRUCTURE
-1. Opening (1–2 punchy lines): a relatable problem, sharp contrast, or surprising real-world result in plain English that makes someone stop scrolling.
-2. The story / intuition: what happened and the clever idea behind it, explained simply with a concrete example.
-3. The real insight / trade-off: why this matters right now, plus one honest caveat or catch, in clear everyday language.
-4. A shareable closing: one crisp, memorable takeaway or prediction worth remembering (never a generic "What do you think?").
+1. Scroll-stopping 2-line hook: Line 1 = relatable real-world bottleneck or bold shift. Blank line. Line 2 = the surprising twist or news.
+2. What happened (in plain English): 2–3 short, airy lines on what was just launched/discovered and why the old approach was broken.
+3. The meat (easy to skim): either 2–3 crisp "1. / 2. / 3." or "→" takeaways/numbers, OR 2 short punchy paragraphs explaining the clever trick in everyday language.
+4. One honest catch + big-picture closer: 1–2 crisp lines on the real hurdle that remains and why this shift matters next.
 
 OUTPUT — a single JSON object:
 {

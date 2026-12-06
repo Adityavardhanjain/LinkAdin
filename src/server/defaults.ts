@@ -149,8 +149,13 @@ export interface SourceSeed {
  * time of writing. Feeds change — the dashboard shows last_status/last_error per source.
  */
 export const DEFAULT_SOURCES: SourceSeed[] = [
-  // --- AI / ML research
-  { name: "arXiv — AI, ML, NLP", connector: "arxiv", config: { query: "cat:cs.LG OR cat:cs.AI OR cat:cs.CL", maxResults: 40 }, pillar: "ai-ml", credibility: "primary", max_items_per_run: 40 },
+  // --- AI / ML research & high-signal industry news
+  { name: "TechCrunch — AI", connector: "rss", config: { url: "https://techcrunch.com/category/artificial-intelligence/feed/" }, pillar: "ai-ml", credibility: "reputable", max_items_per_run: 15 },
+  { name: "The Verge — AI", connector: "rss", config: { url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml" }, pillar: "ai-ml", credibility: "reputable", max_items_per_run: 15 },
+  { name: "MIT Technology Review", connector: "rss", config: { url: "https://www.technologyreview.com/feed/" }, pillar: "ai-ml", credibility: "reputable", max_items_per_run: 15 },
+  { name: "Ars Technica — AI", connector: "rss", config: { url: "https://arstechnica.com/ai/feed/" }, pillar: "ai-ml", credibility: "reputable", max_items_per_run: 12 },
+  { name: "GitHub Blog", connector: "rss", config: { url: "https://github.blog/feed/" }, pillar: "engineering", credibility: "primary", max_items_per_run: 10 },
+  { name: "arXiv — AI, ML, NLP", connector: "arxiv", config: { query: "cat:cs.LG OR cat:cs.AI OR cat:cs.CL", maxResults: 8 }, pillar: "ai-ml", credibility: "primary", max_items_per_run: 5 },
   { name: "Google Research Blog", connector: "rss", config: { url: "https://research.google/blog/rss/" }, pillar: "ai-ml", credibility: "primary" },
   { name: "Google DeepMind Blog", connector: "rss", config: { url: "https://deepmind.google/blog/rss.xml" }, pillar: "ai-ml", credibility: "primary" },
   { name: "OpenAI News", connector: "rss", config: { url: "https://openai.com/news/rss.xml" }, pillar: "ai-ml", credibility: "primary" },
@@ -166,7 +171,7 @@ export const DEFAULT_SOURCES: SourceSeed[] = [
   { name: "PyTorch releases", connector: "github_releases", config: { repo: "pytorch/pytorch" }, pillar: "ai-ml", credibility: "primary", max_items_per_run: 3 },
 
   // --- CS / data / systems
-  { name: "arXiv — Distributed Systems & Databases", connector: "arxiv", config: { query: "cat:cs.DC OR cat:cs.DB", maxResults: 25 }, pillar: "cs-data", credibility: "primary", max_items_per_run: 25 },
+  { name: "arXiv — Distributed Systems & Databases", connector: "arxiv", config: { query: "cat:cs.DC OR cat:cs.DB", maxResults: 10 }, pillar: "cs-data", credibility: "primary", max_items_per_run: 5, enabled: false },
   { name: "Metadata (Murat Demirbas)", connector: "rss", config: { url: "https://muratbuffalo.blogspot.com/feeds/posts/default" }, pillar: "cs-data", credibility: "reputable" },
   { name: "Databricks Blog", connector: "rss", config: { url: "https://www.databricks.com/feed" }, pillar: "cs-data", credibility: "primary" },
   { name: "DuckDB releases", connector: "github_releases", config: { repo: "duckdb/duckdb" }, pillar: "cs-data", credibility: "primary", max_items_per_run: 3 },
@@ -176,13 +181,13 @@ export const DEFAULT_SOURCES: SourceSeed[] = [
   { name: "Cloudflare Blog", connector: "rss", config: { url: "https://blog.cloudflare.com/rss/" }, pillar: "engineering", credibility: "primary" },
   { name: "Engineering at Meta", connector: "rss", config: { url: "https://engineering.fb.com/feed/" }, pillar: "engineering", credibility: "primary" },
   { name: "The Pragmatic Engineer", connector: "rss", config: { url: "https://blog.pragmaticengineer.com/rss/" }, pillar: "engineering", credibility: "reputable", enabled: false },
-  { name: "Hacker News — high-signal stories", connector: "hacker_news", config: { minPoints: 200 }, pillar: null, credibility: "community", max_items_per_run: 20 },
+  { name: "Hacker News — high-signal stories", connector: "hacker_news", config: { minPoints: 250 }, pillar: null, credibility: "reputable", max_items_per_run: 20 },
 
   // --- Space
   { name: "NASA News Releases", connector: "rss", config: { url: "https://www.nasa.gov/news-release/feed/" }, pillar: "space", credibility: "primary" },
   { name: "ESA Top News", connector: "rss", config: { url: "https://www.esa.int/rssfeed/TopNews" }, pillar: "space", credibility: "primary" },
   { name: "SpaceNews", connector: "rss", config: { url: "https://spacenews.com/feed/" }, pillar: "space", credibility: "reputable" },
-  { name: "arXiv — Robotics (SLAM & space)", connector: "arxiv", config: { query: "cat:cs.RO AND (abs:SLAM OR abs:spacecraft OR abs:rover OR abs:planetary)", maxResults: 15 }, pillar: "space", credibility: "primary", max_items_per_run: 15 },
+  { name: "arXiv — Robotics (SLAM & space)", connector: "arxiv", config: { query: "cat:cs.RO AND (abs:SLAM OR abs:spacecraft OR abs:rover OR abs:planetary)", maxResults: 10 }, pillar: "space", credibility: "primary", max_items_per_run: 5, enabled: false },
 
   // --- Science
   { name: "Quanta Magazine", connector: "rss", config: { url: "https://www.quantamagazine.org/feed/" }, pillar: "science", credibility: "reputable" },

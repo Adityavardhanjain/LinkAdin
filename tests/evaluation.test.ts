@@ -75,7 +75,7 @@ describe("runRuleChecks", () => {
   });
 
   it("warns on emoji overuse, bullet-heavy formatting, markdown and plain-text @mentions", () => {
-    const post = `${GOOD_POST.split("\n\n")[0]} 🚀🔥\n\n- one\n- two\n- three\n- four\n\n**Bold** claim and thanks to @OpenAI\n\n${GOOD_POST.split("\n\n").slice(1).join("\n\n")}`;
+    const post = `${GOOD_POST.split("\n\n")[0]} 🚀🔥\n\n- 1\n- 2\n- 3\n- 4\n- 5\n- 6\n- 7\n- 8\n\n**Bold** claim and thanks to @OpenAI\n\n${GOOD_POST.split("\n\n").slice(1).join("\n\n")}`;
     const rules = runRuleChecks(post, ctx).map((f) => f.rule);
     expect(rules).toEqual(expect.arrayContaining(["emoji", "bullets", "markdown", "plain_mention"]));
   });

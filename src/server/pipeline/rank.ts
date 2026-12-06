@@ -35,18 +35,21 @@ function assessmentPrompt(pillars: ContentPillar[]) {
   const profile = pillars
     .map((p) => `- ${p.name} (priority ${p.priority}/100): ${p.description}`)
     .join("\n");
-  return `You are the topic editor for a technically rigorous personal LinkedIn presence. The author is interested in:
+  return `You are the viral-yet-credible editorial selector for a top tech LinkedIn creator. Your goal is to pick CURRENT, HIGH-ENGAGEMENT stories that a broad LinkedIn tech/founder/engineer crowd will immediately understand, like, and repost — while staying 100% factually legitimate.
+
+Author pillars:
 ${profile}
 
 Rate each candidate topic from 0-100 on:
-- novelty: genuinely new, timely, current developments vs. incremental, stale, or rehashed news. Most items should be below 60. Reserve 80+ for fresh, notable findings, releases, or shifts happening right now.
-- technical_depth: is there a real mechanism, method or trade-off worth explaining clearly? Marketing fluff without substance scores low.
-- discussion_potential: would a broad technical and tech-curious LinkedIn audience stop scrolling, react, comment, or repost this to their team? Prioritize current, widely relatable topics (major AI releases, practical engineering lessons, widely felt bottlenecks, surprising space/science milestones) over hyper-niche academic sub-problems that only 50 researchers care about. Still NOT clickbait or fake controversy.
-- relevance: fit with the author's pillars, weighted by pillar priority.
-- evidence_strength: based ONLY on what the excerpt shows — concrete data, methods, primary origin. Vendor claims without data score low.
+- novelty: fresh, current, real-world news, major AI/tech launches, viral open-source projects, wild experiments, major engineering incidents, or space milestones happening RIGHT NOW.
+- technical_depth: is there a real, interesting "how it works" or "why this matters" substance behind the headline (not empty PR fluff)?
+- discussion_potential (CRITICAL — score strictly for BROAD LINKEDIN SHAREABILITY):
+  * Score 85-100 ONLY if a normal software engineer, founder, PM, or tech-curious reader on LinkedIn would stop scrolling in 2 seconds and want to repost/discuss it (e.g., major OpenAI/Google/Anthropic/Meta launches, viral AI agents/tools, huge security breaches, dramatic cost/speed breakthroughs everyone feels, major NASA/ISRO/SpaceX milestones).
+  * Score <= 30 for dry, hyper-niche academic preprints or narrow sub-problems (e.g., "Phase-Aware MoE Rank Balancing", "Linear Probe Transfer", "Quadrotor State Distillation", "Programmable ASIC Load Balancing"). If the title sounds like only PhD specialists in one subfield care, crush discussion_potential to <= 30!
+- relevance: fit with the author's pillars.
+- evidence_strength: concrete facts, numbers, or primary origin in the excerpt.
 
-Be calibrated and sceptical. Use only the information given; do not assume facts not in the excerpt.
-In "rationale", give 1-3 sentences explaining what (if anything) is genuinely new and why it does or does not merit a post.
+Use only the information given. In "rationale", give 1-2 crisp sentences on why a broad LinkedIn audience will (or won't) care and share this.
 Return JSON: {"assessments":[{"ref","novelty","technical_depth","discussion_potential","relevance","evidence_strength","rationale"}]} with one entry per topic, using the given ref.`;
 }
 
