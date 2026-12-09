@@ -16,6 +16,64 @@ export interface RuleContext {
   /** Personal facts the author has supplied (style.personal_context + topic notes). */
   authorContext: string;
   recentConclusions?: string[];
+  /** Up to the last 8 published posts, used to detect structural repetition. */
+  recentPosts?: string[];
+}
+
+export interface PostStructure {
+  openingPattern: "question" | "two_line_hook" | "first_person" | "stat_lead" | "prose";
+  numberedOrArrowLines: number;
+  hasClosingQuestion: boolean;
+  paragraphCount: number;
+}
+
+function isSingleShortSentence(para: string, maxChars: number): boolean {
+  if (!para || para.includes("\n") || para.length > maxChars) return false;
+  const sentences = para.split(/[.!?]+\s+\S/);
+  return sentences.length <= 1;
+}
+
+export function extractPostStructure(content: string): PostStructure {
+  const { body } = stripSources(content);
+  const paragraphs = body
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const firstPara = paragraphs[0] ?? "";
+  const secondPara = paragraphs[1] ?? "";
+  const firstLine = firstPara.split("\n")[0]?.trim() ?? "";
+  const firstSentence = firstLine.split(/(?<=[.!?])\s+/)[0] ?? firstLine;
+
+  let openingPattern: PostStructure["openingPattern"] = "prose";
+  if (/\?\s*$/.test(firstLine)) {
+    openingPattern = "question";
+  } else if (isSingleShortSentence(firstPara, 140) && isSingleShortSentence(secondPara, 160)) {
+    openingPattern = "two_line_hook";
+  } else if (/^(i\b|i['’](m|d|ve|ll)\b|my\b|we\b|what i\b)/i.test(firstLine)) {
+    openingPattern = "first_person";
+  } else if (/\d/.test(firstSentence)) {
+    openingPattern = "stat_lead";
+  }
+
+  const numberedOrArrowLines = (body.match(/^\s*(\d+[.)]|→|->)\s+/gmu) ?? []).length;
+  const lastPara = paragraphs[paragraphs.length - 1] ?? "";
+  const hasClosingQuestion = /\?\s*$/.test(lastPara);
+
+  return {
+    openingPattern,
+    numberedOrArrowLines,
+    hasClosingQuestion,
+    paragraphCount: paragraphs.length,
+  };
+}
+
+function countMatchingStructureTraits(a: PostStructure, b: PostStructure): number {
+  let matches = 0;
+  if (a.openingPattern === b.openingPattern) matches++;
+  if (a.numberedOrArrowLines === b.numberedOrArrowLines) matches++;
+  if (a.hasClosingQuestion === b.hasClosingQuestion) matches++;
+  if (a.paragraphCount === b.paragraphCount) matches++;
+  return matches;
 }
 
 const EMOJI_RE = /\p{Extended_Pictographic}/gu;
@@ -122,6 +180,20 @@ export function runRuleChecks(content: string, ctx: RuleContext): RuleFinding[] 
   if (ctx.recentConclusions?.length) {
     const sim = Math.max(0, ...ctx.recentConclusions.map((c) => textSimilarity(lastPara, c)));
     if (sim > 0.4) findings.push({ rule: "repetitive_conclusion", severity: "warn", message: "Conclusion is very similar to a recent post's conclusion." });
+  }
+
+  // Structural sameness against last 8 published posts
+  if (ctx.recentPosts?.length) {
+    const recentSlice = ctx.recentPosts.slice(0, 8);
+    const currentStruct = extractPostStructure(content);
+    const matchingPosts = recentSlice.filter((p) => countMatchingStructureTraits(currentStruct, extractPostStructure(p)) >= 3).length;
+    if (matchingPosts >= 3) {
+      findings.push({
+        rule: "structural_sameness",
+        severity: "warn",
+        message: `Repeats the structural shape of ${matchingPosts} of your last ${recentSlice.length} published posts (opening pattern, numbered/arrow lines, closing question, paragraph count). Vary the structure.`,
+      });
+    }
   }
 
   // Exclamation marks

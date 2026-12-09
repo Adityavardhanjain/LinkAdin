@@ -36,6 +36,7 @@ export async function evaluateDraft(ctx: PipelineCtx, draftId: string): Promise<
     allowedUrls: (dossier?.sources ?? []).filter((s) => s.fetched).map((s) => s.url),
     authorContext,
     recentConclusions: recent.slice(0, 15).map((p) => p.content.split(/\n\s*\n/).filter((x) => !/^Sources?:/.test(x.trim())).pop() ?? ""),
+    recentPosts: recent.slice(0, 8).map((p) => p.content),
   });
   const similarPublished = findSimilarPublished(draft.content, recent);
 

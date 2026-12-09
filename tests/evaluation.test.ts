@@ -107,6 +107,30 @@ describe("runRuleChecks", () => {
     const rules = runRuleChecks(post, ctx).map((f) => f.rule);
     expect(rules).toEqual(expect.arrayContaining(["emoji", "bullets", "markdown", "plain_mention"]));
   });
+
+  it("warns on structural sameness when a draft repeats the shape of 3+ of the last 8 published posts", () => {
+    const formulaPost = (topicWord: string) =>
+      `${topicWord} pipelines usually stall on coordination overhead.\n\nA new storage layout cuts that overhead without extra memory.\n\nThe core mechanism separates metadata scans from payload reads so workers do not contend on a single lock.\n\n1. Metadata stays pinned in a compact ring buffer.\n\n2. Workers batch reads across sequential blocks.\n\n3. Tail latency drops under bursty writes.\n\nWould you trade slower cold-start recovery for steadier write latency in your storage tier?`;
+
+    const recentPosts = [formulaPost("Queue"), formulaPost("Cache"), formulaPost("Index"), GOOD_POST];
+    const repetitiveDraft = `${formulaPost("Wal")}\n\nSource: Research Blog`;
+    const variedDraft = `I think the most underrated part of this storage design is what it refuses to optimize. Instead of tuning every read path, the authors accept slower cold recovery so steady-state writes stay predictable under burst load.\n\nThat trade-off makes sense for log-heavy services where recovery happens once a week and write contention happens every second. The benchmark covers synthetic bursts only, so multi-tenant disks remain an open question.`;
+
+    const sameFindings = runRuleChecks(repetitiveDraft, { ...ctx, recentPosts });
+    expect(sameFindings.find((f) => f.rule === "structural_sameness")?.severity).toBe("warn");
+
+    const variedFindings = runRuleChecks(variedDraft, { ...ctx, recentPosts });
+    expect(variedFindings.find((f) => f.rule === "structural_sameness")).toBeUndefined();
+
+    // Also confirm structural_sameness caps style_match in aggregateEvaluation
+    const capped = aggregateEvaluation({
+      llm: llm({ scores: { factual_support: 95, interpretation: 90, value_add: 90, style_match: 98, originality: 90, clarity: 90 } }),
+      rules: sameFindings.filter((f) => f.rule === "structural_sameness"),
+      threshold: 80,
+      similarPublished: null,
+    });
+    expect(capped.breakdown.style_match).toBeLessThanOrEqual(92);
+  });
 });
 
 function llm(overrides: Partial<LlmEvaluation> = {}): LlmEvaluation {

@@ -79,7 +79,7 @@ export function aggregateEvaluation(i: AggregateInput): AggregateResult {
   const breakdown: EvaluationBreakdown = { ...b };
 
   // Deterministic style warnings cap style_match (the model may be generous).
-  const styleWarnings = i.rules.filter((r) => r.severity === "warn" && ["avoid_phrase", "generic_opening", "generic_closing", "emoji", "bullets", "exclamations", "markdown", "repetitive_conclusion", "em_dash", "spelled_percent"].includes(r.rule)).length;
+  const styleWarnings = i.rules.filter((r) => r.severity === "warn" && ["avoid_phrase", "generic_opening", "generic_closing", "emoji", "bullets", "exclamations", "markdown", "repetitive_conclusion", "em_dash", "spelled_percent", "structural_sameness"].includes(r.rule)).length;
   breakdown.style_match = Math.max(0, Math.min(b.style_match, 100 - 8 * styleWarnings));
 
   // Factual support can't exceed the share of claims actually supported.
