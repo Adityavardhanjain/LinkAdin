@@ -44,11 +44,11 @@ Rate each candidate topic from 0-100 on:
 - novelty: fresh, concrete real-world engineering shifts, major AI/model/product launches, production architecture teardowns, dramatic cost/latency wins, viral open-source developer tools, major security postmortems, or landmark space milestones.
 - technical_depth: does the source contain real architectural mechanics, hard numbers (latency, cost, throughput, scale), or concrete trade-offs that make a great 4:5 visual cheat-sheet infographic?
 - discussion_potential (CRITICAL — score strictly for LINKEDIN SAVES, REPOSTS & ENGINEER COMMENTS):
-  * Score 85-100 ONLY when a working software engineer, tech lead, founder, or PM scrolling LinkedIn on their phone will immediately care, feel the problem in their own stack/career, want to Save/Repost the breakdown to their team Slack, and debate the trade-off in comments.
+  * Score 85-100 ONLY when a broad LinkedIn audience of software engineers, founders, PMs, and tech builders scrolling on their phone will immediately recognize why this matters, feel the problem in their own work, want to Save/Repost the visual breakdown, and debate it in comments (e.g., major shifts from OpenAI, Google, Meta, Apple, Anthropic, Cloudflare, GitHub, Netflix, NASA/ISRO/SpaceX, viral developer tools, or dramatic cost/speed/security stories).
   * Score <= 25 for ALL of the following low-engagement traps:
     1. Academic benchmark announcements ("New benchmark X evaluates 48 tasks...", "FantasticML", leaderboard datasets) that builders do not use in production.
-    2. Dry academic preprints, sociology/survey studies ("Humanized AI in political discourse"), or narrow PhD sub-problems ("Phase-Aware MoE Rank Balancing", "Quadrotor State Distillation").
-    3. Minor point-release changelogs or routine corporate PR announcements with no hard technical trade-off.
+    2. Dry academic preprints, obscure unknown research model names, sociology/survey studies ("Humanized AI in political discourse"), or narrow PhD sub-problems ("Phase-Aware MoE Rank Balancing", "Quadrotor State Distillation").
+    3. Minor point-release changelogs or routine corporate vendor marketing ("Product X is now the best engine for Y") with no genuinely surprising technical shift.
 - relevance: fit with the author's pillars.
 - evidence_strength: concrete metrics, architecture details, or primary engineering data in the excerpt.
 

@@ -61,7 +61,8 @@ LINKEDIN v2.0 VIRAL PRACTITIONER FORMULA (optimize for Dwell Time, Saves, Repost
    - Blank line.
    - Line 2: The sharp twist or concrete shift (naming the system/company and what changed) that compels a technical reader to tap "...see more".
 2. THE OLD BOTTLENECK vs THE MECHANISM (2 short, airy 1–2 sentence paragraphs):
-   - Explain in plain, vivid builder English why the standard approach hits a wall (cost, latency, memory, reliability, security) and the specific technical trick or shift that solved it. Ban obscure paper jargon; if a term matters, make its meaning obvious in 8 plain words.
+   - Explain in plain, vivid builder English why the standard approach hits a wall (cost, latency, memory, reliability, security) and the specific technical trick or shift that solved it.
+   - ACCESSIBILITY RULE (CRITICAL FOR BROAD LINKEDIN REACH): Write so ANY software engineer, founder, PM, or CS student gets 100% of it on one fast mobile scroll. NEVER stack unexpanded insider acronyms (like "VAD to STT to LLM" or "LTAP on OLTP") or niche DSP/academic terms ("12.5 Hz frame-level decision clock", "Thinker internal states"). Translate every mechanism into everyday engineering intuition in <= 10 plain words!
 3. SAVEABLE BREAKDOWN (3–4 crisp "1. / 2. / 3." or "→" lines):
    - Pack concrete verified numbers, architectural trade-offs, or practical takeaways so an engineer or founder wants to Save or Repost this to their team Slack.
 4. THE CATCH + POLARIZING PEER-DEBATE QUESTION (CRITICAL FOR COMMENTS):
