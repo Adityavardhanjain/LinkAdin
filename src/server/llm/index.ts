@@ -96,9 +96,20 @@ const GEMINI_FALLBACK_MODELS = [
   "gemini-3-flash-preview",
 ];
 
+/**
+ * Resolves the ordered list of Gemini models to attempt for a request.
+ * Writer calls (`purpose === "writer"`) NEVER silently fail over to a weaker
+ * Flash/Lite model: if the configured writer model is unavailable, fail loudly
+ * rather than silently downgrading prose quality.
+ */
+export function resolveGeminiCandidateModels(preferred: string, purpose: CompletionRequest["purpose"]): string[] {
+  if (purpose === "writer") return [preferred];
+  return [preferred, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== preferred)];
+}
+
 async function geminiComplete(cfg: LlmConfig, req: CompletionRequest): Promise<CompletionResult> {
   const preferred = pickModel(cfg, req.purpose);
-  const modelsToTry = [preferred, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== preferred)];
+  const modelsToTry = resolveGeminiCandidateModels(preferred, req.purpose);
 
   const generationConfig: Record<string, unknown> = {};
   // Gemini 2.5/3 thinking models count internal thought tokens toward maxOutputTokens;

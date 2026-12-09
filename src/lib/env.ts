@@ -60,11 +60,40 @@ export interface LlmConfig {
   provider: LlmProviderName;
   apiKey: string;
   model: string;
+  /**
+   * Model used for prose drafting (`purpose: "writer"`).
+   * Should be a stronger writing model than `evaluatorModel`, and distinct from
+   * `evaluatorModel` so editorial QA is not the writer grading its own output.
+   */
   writerModel: string;
+  /**
+   * Model used for editorial QA & fact-checking (`purpose: "evaluator"`).
+   * Should differ from `writerModel` for independent evaluation.
+   */
   evaluatorModel: string;
   baseUrl?: string;
   supportsTemperature: boolean;
   timeoutMs: number;
+}
+
+let warnedIdenticalRoleModels = false;
+
+export function getLlmRoleWarnings(cfg?: Pick<LlmConfig, "writerModel" | "evaluatorModel">): string[] {
+  let target = cfg;
+  if (!target) {
+    try {
+      target = getLlmConfig();
+    } catch {
+      return [];
+    }
+  }
+  const warnings: string[] = [];
+  if (target.writerModel.trim().toLowerCase() === target.evaluatorModel.trim().toLowerCase()) {
+    warnings.push(
+      "LLM_MODEL_WRITER and LLM_MODEL_EVALUATOR resolve to the same model. Configure a stronger model for LLM_MODEL_WRITER and a distinct model for LLM_MODEL_EVALUATOR so editorial QA is independent.",
+    );
+  }
+  return warnings;
 }
 
 export function getLlmConfig(): LlmConfig {
@@ -79,16 +108,23 @@ export function getLlmConfig(): LlmConfig {
   }
   // Local OpenAI-compatible servers (e.g. Ollama) may not need a key.
   const apiKey = provider.data === "openai_compatible" ? read("LLM_API_KEY") ?? "" : required("LLM_API_KEY");
-  return {
+  const writerModel = read("LLM_MODEL_WRITER") ?? model;
+  const evaluatorModel = read("LLM_MODEL_EVALUATOR") ?? model;
+  const cfg: LlmConfig = {
     provider: provider.data,
     apiKey,
     model,
-    writerModel: read("LLM_MODEL_WRITER") ?? model,
-    evaluatorModel: read("LLM_MODEL_EVALUATOR") ?? model,
+    writerModel,
+    evaluatorModel,
     baseUrl,
     supportsTemperature: (read("LLM_SUPPORTS_TEMPERATURE") ?? "true") !== "false",
     timeoutMs: Number(read("LLM_TIMEOUT_MS") ?? 90000) || 90000,
   };
+  if (!warnedIdenticalRoleModels && writerModel.trim().toLowerCase() === evaluatorModel.trim().toLowerCase()) {
+    warnedIdenticalRoleModels = true;
+    console.warn(`[config:llm] ${getLlmRoleWarnings(cfg)[0]}`);
+  }
+  return cfg;
 }
 
 export function isLlmConfigured(): boolean {

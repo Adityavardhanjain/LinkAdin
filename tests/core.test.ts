@@ -5,6 +5,8 @@ import { extractPage } from "@/server/services/research/extract";
 import { computeEditDiff, aggregateRemovedPhrases } from "@/server/services/writing/edit-diff";
 import { appendSources, buildWriterSystemPrompt, sanitizePostBody } from "@/server/services/writing/prompts";
 import { runTwoStepWrite } from "@/server/pipeline/generate";
+import { resolveGeminiCandidateModels } from "@/server/llm";
+import { getLlmRoleWarnings } from "@/lib/env";
 import type { LlmClient } from "@/server/llm/types";
 import { findMentionCandidates, sanitizeHashtags, validateMentions } from "@/server/services/hashtags-mentions";
 import { contentHash, decryptSecret, encryptSecret } from "@/lib/crypto";
@@ -193,6 +195,13 @@ describe("writing helpers", () => {
     expect(res.data.post).toBe(plainPost);
     expect(res.data.claims).toHaveLength(1);
     expect(res.data.visual_card?.hero_stat?.value).toBe("98.7%");
+  });
+
+  it("warns when writer and evaluator models are identical and refuses silent Gemini failover for writer", () => {
+    expect(getLlmRoleWarnings({ writerModel: "gpt-5", evaluatorModel: "gpt-5" })).toHaveLength(1);
+    expect(getLlmRoleWarnings({ writerModel: "gpt-5", evaluatorModel: "gpt-5-mini" })).toEqual([]);
+    expect(resolveGeminiCandidateModels("gemini-3.1-pro-preview", "writer")).toEqual(["gemini-3.1-pro-preview"]);
+    expect(resolveGeminiCandidateModels("gemini-3.6-flash", "default").length).toBeGreaterThan(1);
   });
 
   it("computes edit diffs that capture removed phrases and question endings", () => {

@@ -153,7 +153,7 @@ LLM_PROVIDER=gemini          LLM_API_KEY=AIza...       LLM_MODEL=<model id>
 LLM_PROVIDER=openai_compatible LLM_BASE_URL=https://openrouter.ai/api/v1 LLM_API_KEY=... LLM_MODEL=<model id>
 ```
 
-- `LLM_MODEL_WRITER` and `LLM_MODEL_EVALUATOR` let you use a different model for each role. Using a **different evaluator model** from the writer makes the fact-check more independent.
+- `LLM_MODEL_WRITER` and `LLM_MODEL_EVALUATOR` let you use separate models for drafting and editorial QA. **Recommended:** set `LLM_MODEL_WRITER` to a stronger prose model than `LLM_MODEL_EVALUATOR`, and keep the two models distinct so `style_match` and claim checks are not the writer grading its own output. `GET /api/health` emits a warning in `warnings` (and `configured.distinctWriterEvaluator: false`) when they resolve to the same model, and `purpose: "writer"` calls never silently fail over to weaker fallback models.
 - Set `LLM_SUPPORTS_TEMPERATURE=false` for reasoning models that reject the `temperature` parameter.
 - Cost stays bounded: ranking assesses only the top ~10 topics per run, dossiers are built for ~2–3 topics per run, and drafting is capped by `max_drafts_per_day`.
 
