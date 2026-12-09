@@ -28,130 +28,70 @@ export interface EditorialCardInput {
   spec?: VisualCardSpec | null;
 }
 
-interface Palette {
+interface PosterTheme {
   bg: string;
-  surface: string;
-  border: string;
   ink: string;
   muted: string;
+  rule: string;
   accent: string;
-  accentBg: string;
-  accentBorder: string;
-  footerBg: string;
-  footerInk: string;
 }
 
-const PALETTES: Record<string, Palette> = {
-  ai: {
-    bg: "#F7F6F2",
-    surface: "#FFFFFF",
-    border: "#E2E0D8",
-    ink: "#111315",
-    muted: "#4B5563",
+const THEMES: Record<string, PosterTheme> = {
+  dark: {
+    bg: "#0B0D12",
+    ink: "#F5F5F4",
+    muted: "#A1A1AA",
+    rule: "#27272A",
+    accent: "#60A5FA",
+  },
+  paper: {
+    bg: "#F4F1EA",
+    ink: "#141413",
+    muted: "#57534E",
+    rule: "#D6D1C7",
     accent: "#1D4ED8",
-    accentBg: "#EFF6FF",
-    accentBorder: "#BFDBFE",
-    footerBg: "#111827",
-    footerInk: "#F9FAFB",
   },
-  systems: {
-    bg: "#F4F6F4",
-    surface: "#FFFFFF",
-    border: "#DCE2DC",
-    ink: "#0F172A",
-    muted: "#475569",
-    accent: "#047857",
-    accentBg: "#ECFDF5",
-    accentBorder: "#A7F3D0",
-    footerBg: "#064E3B",
-    footerInk: "#ECFDF5",
-  },
-  engineering: {
-    bg: "#FAF8F5",
-    surface: "#FFFFFF",
-    border: "#E5E0D8",
-    ink: "#18181B",
-    muted: "#52525B",
-    accent: "#B45309",
-    accentBg: "#FFFBEB",
-    accentBorder: "#FDE68A",
-    footerBg: "#18181B",
-    footerInk: "#FAFAFA",
-  },
-  space: {
-    bg: "#0B1020",
-    surface: "#131B31",
-    border: "#24304E",
-    ink: "#F8FAFC",
-    muted: "#CBD5E1",
-    accent: "#38BDF8",
-    accentBg: "rgba(56, 189, 248, 0.14)",
-    accentBorder: "rgba(56, 189, 248, 0.38)",
-    footerBg: "#1E293B",
-    footerInk: "#F8FAFC",
+  forest: {
+    bg: "#0B1512",
+    ink: "#F0FDF4",
+    muted: "#A7F3D0",
+    rule: "#1E3A2F",
+    accent: "#34D399",
   },
 };
 
-function pickPalette(pillar?: string | null): Palette {
+function pickTheme(pillar?: string | null): PosterTheme {
   const p = (pillar ?? "").toLowerCase();
-  if (p.includes("space")) return PALETTES.space;
-  if (p.includes("computer") || p.includes("data")) return PALETTES.systems;
-  if (p.includes("engineer") || p.includes("build")) return PALETTES.engineering;
-  return PALETTES.ai;
-}
-
-function buildFallbackSpec(input: EditorialCardInput): VisualCardSpec {
-  const lines = input.takeaway
-    .split(/\n+/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 20 && !/^Sources?:/i.test(l));
-  return {
-    layout: "cheat_sheet",
-    eyebrow: (input.pillar?.trim() || "ENGINEERING BREAKDOWN").toUpperCase(),
-    headline: truncate(input.title.trim(), 72),
-    subheadline: truncate(lines[0] || "Key technical architecture & real-world trade-offs", 115),
-    hero_stat: null,
-    old_way: null,
-    new_way: null,
-    items: lines.slice(1, 4).map((l, idx) => ({
-      badge: `0${idx + 1}`,
-      title: truncate(l.replace(/^(\d+[.)]|[-•→])\s*/, ""), 54),
-      detail: truncate(l.replace(/^(\d+[.)]|[-•→])\s*/, ""), 115),
-    })),
-    footer_takeaway: input.sourceName
-      ? `Source: ${truncate(input.sourceName, 60)}`
-      : input.sourceDomain
-        ? `Source: ${input.sourceDomain.replace(/^www\./, "")}`
-        : "Verified Technical Breakdown",
-  };
+  if (p.includes("computer") || p.includes("data")) return THEMES.forest;
+  if (p.includes("engineer") || p.includes("build")) return THEMES.paper;
+  return THEMES.dark;
 }
 
 /**
- * Renders a crisp 1080x1350 (4:5 portrait) mobile-first visual infographic PNG.
- * Designed for high LinkedIn mobile dwell time, readability without zooming,
- * Saves, and Reposts.
+ * Fallback 1080x1350 minimal editorial poster used ONLY when the primary source
+ * page has no authentic photograph, product screenshot, or architecture diagram.
+ * Styled as a clean typographic magazine cover rather than a multi-box AI widget.
  */
 export async function renderEditorialCardPng(input: EditorialCardInput): Promise<ArrayBuffer> {
-  const spec = input.spec ?? buildFallbackSpec(input);
-  const pal = pickPalette(input.pillar || spec.eyebrow);
-  const isDark = pal === PALETTES.space;
+  const theme = pickTheme(input.pillar);
+  const spec = input.spec;
 
-  const eyebrow = truncate((spec.eyebrow || input.pillar || "TECH BREAKDOWN").toUpperCase(), 36);
-  const headline = truncate(spec.headline || input.title, 76);
-  const subheadline = truncate(spec.subheadline || "", 125);
-  const items = (spec.items ?? []).slice(0, 3);
-  const sourceLabel = truncate(
-    input.sourceName || input.sourceDomain?.replace(/^www\./, "") || "Verified Engineering Brief",
-    42,
+  const eyebrow = truncate((spec?.eyebrow || input.pillar || "TECHNICAL NOTE").toUpperCase(), 34);
+  const headline = truncate((spec?.headline || input.title).trim(), 72);
+  const paragraphs = input.takeaway
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 25 && !/^Sources?:/i.test(p));
+  const deck = truncate(spec?.subheadline || paragraphs[0] || "", 150);
+  const heroStat = spec?.hero_stat?.value ? spec.hero_stat : null;
+  const noteLine = truncate(
+    spec?.footer_takeaway || spec?.items?.[0]?.detail || paragraphs[1] || "",
+    140,
   );
-  const footerText = truncate(spec.footer_takeaway || "Save this breakdown for your next architecture review", 92);
-
-  const useComparison =
-    spec.layout === "comparison" &&
-    spec.old_way &&
-    spec.new_way &&
-    spec.old_way.points?.length > 0 &&
-    spec.new_way.points?.length > 0;
+  const provenance = truncate(
+    (input.sourceName || input.sourceDomain?.replace(/^www\./, "") || "").trim(),
+    44,
+  );
 
   const res = new ImageResponse(
     (
@@ -162,254 +102,136 @@ export async function renderEditorialCardPng(input: EditorialCardInput): Promise
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          padding: "60px 64px",
-          background: pal.bg,
-          color: pal.ink,
+          padding: "88px 88px 80px 88px",
+          background: theme.bg,
+          color: theme.ink,
           fontFamily: "sans-serif",
         }}
       >
-        {/* Top bar */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        {/* Top masthead hairline */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingBottom: "22px",
+              borderBottom: `2px solid ${theme.rule}`,
+            }}
+          >
             <div
               style={{
                 display: "flex",
                 alignItems: "center",
-                padding: "10px 20px",
-                borderRadius: "999px",
-                background: pal.accentBg,
-                border: `2px solid ${pal.accentBorder}`,
-                color: pal.accent,
+                gap: "14px",
                 fontSize: "20px",
-                fontWeight: 800,
-                letterSpacing: "0.08em",
+                fontWeight: 700,
+                letterSpacing: "0.14em",
+                color: theme.accent,
               }}
             >
-              {eyebrow}
+              <div style={{ display: "flex", width: "10px", height: "10px", background: theme.accent }} />
+              <span>{eyebrow}</span>
             </div>
-            <div
-              style={{
-                display: "flex",
-                fontSize: "20px",
-                fontWeight: 600,
-                color: pal.muted,
-              }}
-            >
-              {sourceLabel}
-            </div>
+            {provenance ? (
+              <div style={{ display: "flex", fontSize: "20px", fontWeight: 500, color: theme.muted }}>
+                {provenance}
+              </div>
+            ) : null}
           </div>
+        </div>
 
+        {/* Center editorial typography */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "40px", marginTop: "24px", marginBottom: "24px" }}>
           <div
             style={{
               display: "flex",
-              fontSize: headline.length > 56 ? "48px" : "54px",
+              fontSize: headline.length > 52 ? "66px" : "76px",
               fontWeight: 800,
-              lineHeight: 1.14,
-              letterSpacing: "-0.025em",
-              color: pal.ink,
+              lineHeight: 1.08,
+              letterSpacing: "-0.035em",
+              color: theme.ink,
             }}
           >
             {headline}
           </div>
 
-          {subheadline ? (
+          {deck ? (
             <div
               style={{
                 display: "flex",
-                fontSize: "26px",
-                lineHeight: 1.38,
-                color: pal.muted,
-                fontWeight: 500,
+                fontSize: "32px",
+                lineHeight: 1.42,
+                fontWeight: 400,
+                color: theme.muted,
+                maxWidth: "860px",
               }}
             >
-              {subheadline}
+              {deck}
             </div>
           ) : null}
-        </div>
 
-        {/* Middle visual payload */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "22px", marginTop: "18px", marginBottom: "18px", flexGrow: 1, justifyContent: "center" }}>
-          {spec.hero_stat && spec.hero_stat.value ? (
+          {heroStat ? (
             <div
               style={{
                 display: "flex",
-                alignItems: "center",
-                gap: "28px",
-                padding: "28px 34px",
-                borderRadius: "24px",
-                background: pal.accentBg,
-                border: `2px solid ${pal.accentBorder}`,
+                alignItems: "baseline",
+                gap: "32px",
+                paddingTop: "36px",
+                borderTop: `2px solid ${theme.rule}`,
               }}
             >
               <div
                 style={{
                   display: "flex",
-                  fontSize: "68px",
+                  fontSize: "108px",
                   fontWeight: 900,
-                  color: pal.accent,
-                  letterSpacing: "-0.03em",
+                  letterSpacing: "-0.04em",
                   lineHeight: 1,
+                  color: theme.accent,
                 }}
               >
-                {truncate(spec.hero_stat.value, 12)}
+                {truncate(heroStat.value, 10)}
               </div>
               <div
                 style={{
                   display: "flex",
                   fontSize: "26px",
-                  fontWeight: 700,
-                  color: pal.ink,
-                  lineHeight: 1.3,
+                  lineHeight: 1.35,
+                  fontWeight: 500,
+                  color: theme.ink,
                   flex: 1,
                 }}
               >
-                {truncate(spec.hero_stat.label, 90)}
+                {truncate(heroStat.label, 96)}
               </div>
             </div>
           ) : null}
-
-          {useComparison ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: "22px" }}>
-              {/* Old Way */}
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "14px",
-                  padding: "30px 34px",
-                  borderRadius: "24px",
-                  background: isDark ? "rgba(239, 68, 68, 0.12)" : "#FEF2F2",
-                  border: isDark ? "2px solid rgba(248, 113, 113, 0.35)" : "2px solid #FECACA",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      padding: "6px 14px",
-                      borderRadius: "8px",
-                      background: "#DC2626",
-                      color: "#FFFFFF",
-                      fontSize: "18px",
-                      fontWeight: 800,
-                      letterSpacing: "0.06em",
-                    }}
-                  >
-                    THE OLD BOTTLENECK
-                  </div>
-                  <div style={{ display: "flex", fontSize: "27px", fontWeight: 800, color: isDark ? "#FCA5A5" : "#991B1B" }}>
-                    {truncate(spec.old_way!.title, 44)}
-                  </div>
-                </div>
-                {spec.old_way!.points.slice(0, 3).map((pt, idx) => (
-                  <div key={idx} style={{ display: "flex", alignItems: "center", gap: "14px", fontSize: "24px", lineHeight: 1.35, color: pal.ink, fontWeight: 500 }}>
-                    <div style={{ display: "flex", width: "12px", height: "12px", borderRadius: "999px", background: "#DC2626", flexShrink: 0 }} />
-                    <span>{truncate(pt, 88)}</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* New Way */}
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "14px",
-                  padding: "30px 34px",
-                  borderRadius: "24px",
-                  background: isDark ? "rgba(16, 185, 129, 0.14)" : "#ECFDF5",
-                  border: isDark ? "2px solid rgba(52, 211, 153, 0.4)" : "2px solid #A7F3D0",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      padding: "6px 14px",
-                      borderRadius: "8px",
-                      background: "#059669",
-                      color: "#FFFFFF",
-                      fontSize: "18px",
-                      fontWeight: 800,
-                      letterSpacing: "0.06em",
-                    }}
-                  >
-                    THE NEW SHIFT
-                  </div>
-                  <div style={{ display: "flex", fontSize: "27px", fontWeight: 800, color: isDark ? "#6EE7B7" : "#065F46" }}>
-                    {truncate(spec.new_way!.title, 44)}
-                  </div>
-                </div>
-                {spec.new_way!.points.slice(0, 3).map((pt, idx) => (
-                  <div key={idx} style={{ display: "flex", alignItems: "center", gap: "14px", fontSize: "24px", lineHeight: 1.35, color: pal.ink, fontWeight: 600 }}>
-                    <div style={{ display: "flex", width: "12px", height: "12px", borderRadius: "999px", background: "#059669", flexShrink: 0 }} />
-                    <span>{truncate(pt, 88)}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-              {items.map((item, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: "22px",
-                    padding: "26px 30px",
-                    borderRadius: "22px",
-                    background: pal.surface,
-                    border: `2px solid ${pal.border}`,
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      minWidth: "64px",
-                      height: "64px",
-                      padding: "0 14px",
-                      borderRadius: "16px",
-                      background: pal.accentBg,
-                      border: `2px solid ${pal.accentBorder}`,
-                      color: pal.accent,
-                      fontSize: "26px",
-                      fontWeight: 900,
-                    }}
-                  >
-                    {truncate(item.badge || `0${idx + 1}`, 8)}
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "6px", flex: 1 }}>
-                    <div style={{ display: "flex", fontSize: "27px", fontWeight: 800, color: pal.ink, lineHeight: 1.25 }}>
-                      {truncate(item.title, 58)}
-                    </div>
-                    <div style={{ display: "flex", fontSize: "23px", fontWeight: 500, color: pal.muted, lineHeight: 1.36 }}>
-                      {truncate(item.detail, 118)}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
-        {/* Bottom key takeaway bar */}
+        {/* Bottom editorial colophon */}
         <div
           style={{
             display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "24px 32px",
-            borderRadius: "20px",
-            background: pal.footerBg,
-            color: pal.footerInk,
+            flexDirection: "column",
+            gap: "16px",
+            paddingTop: "28px",
+            borderTop: `2px solid ${theme.rule}`,
           }}
         >
-          <div style={{ display: "flex", fontSize: "23px", fontWeight: 700, lineHeight: 1.3 }}>
-            {footerText}
-          </div>
+          {noteLine ? (
+            <div
+              style={{
+                display: "flex",
+                fontSize: "25px",
+                lineHeight: 1.4,
+                fontWeight: 600,
+                color: theme.ink,
+              }}
+            >
+              {noteLine}
+            </div>
+          ) : null}
         </div>
       </div>
     ),

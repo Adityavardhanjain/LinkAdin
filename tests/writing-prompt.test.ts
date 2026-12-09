@@ -65,9 +65,9 @@ describe("buildWriterSystemPrompt", () => {
     }
   });
 
-  it("requests plain-text output in the 500-900 character band while preserving safety rules and allowing opinion", () => {
-    expect(DEFAULT_STYLE.max_length).toBe(900);
-    expect(prompt).toContain("500–900 characters");
+  it("requests elaborative plain-text output in the 900-1350 character band while preserving safety rules and allowing opinion", () => {
+    expect(DEFAULT_STYLE.max_length).toBe(1350);
+    expect(prompt).toContain("900–1350 characters");
     expect(prompt).toContain("[VERIFIED]");
     expect(prompt).toMatch(/first-person opinion/i);
     expect(prompt).toMatch(/FABRICATED EXPERIENCE FORBIDDEN/);

@@ -11,7 +11,7 @@ const VALID_FORMATS = ["technical_insight", "research_breakdown", "project_updat
 const evolutionSchema = z.object({
   rules: z.array(z.object({ rule: z.string().min(5).max(300), evidence_count: z.number().int().min(1).max(500) })).max(12),
   preferred_formats: z.array(z.enum(VALID_FORMATS)).max(4).optional(),
-  recommended_max_length: z.number().int().min(500).max(1200).optional(),
+  recommended_max_length: z.number().int().min(700).max(1600).optional(),
   voice_refinement: z.string().min(40).max(1200).optional(),
   what_is_working_summary: z.string().max(1000).default(""),
 });
@@ -29,12 +29,12 @@ Optimization objective:
 - Produce:
   1. "rules": up to 12 concise writing rules (<= 25 words each) backed by the author's edits or measured post performance.
   2. "preferred_formats": ordered formats ONLY when >= 3 measured posts exist.
-  3. "recommended_max_length": target body character count (500–1200) ONLY when >= 3 measured posts exist.
+  3. "recommended_max_length": target body character count (800–1500) ONLY when >= 3 measured posts exist.
   4. "voice_refinement": a refined 2–3 sentence voice_description ONLY when >= 3 measured posts exist; omit otherwise.
   5. "what_is_working_summary": 1–3 sentences summarizing what the edits or measured metrics show.
 
 Return ONLY valid JSON matching:
-{"rules":[{"rule","evidence_count"}],"preferred_formats":[...],"recommended_max_length":850,"voice_refinement":"...","what_is_working_summary":"..."}`;
+{"rules":[{"rule","evidence_count"}],"preferred_formats":[...],"recommended_max_length":1250,"voice_refinement":"...","what_is_working_summary":"..."}`;
 
 export interface MeasuredPost {
   id: string;
@@ -42,7 +42,7 @@ export interface MeasuredPost {
   pillar: string;
   format: string;
   chars: number;
-  lengthBucket: "short (<500)" | "medium (500-900)" | "long (>900)";
+  lengthBucket: "short (<900)" | "medium (900-1350)" | "long (>1350)";
   opening: string;
   uniqueClicks: number;
   totalClicks: number;
@@ -109,7 +109,7 @@ export function buildMeasuredPosts(
         pillar: p.pillar_id ? pillarName.get(p.pillar_id) ?? "Unassigned" : "Unassigned",
         format: p.format ?? "unknown",
         chars,
-        lengthBucket: chars < 500 ? "short (<500)" : chars <= 900 ? "medium (500-900)" : "long (>900)",
+        lengthBucket: chars < 900 ? "short (<900)" : chars <= 1350 ? "medium (900-1350)" : "long (>1350)",
         opening: truncate(bodyOnly.split("\n").find((l) => l.trim()) ?? "", 200),
         uniqueClicks,
         totalClicks,

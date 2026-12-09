@@ -6,11 +6,11 @@ import { startOfDayInTz } from "@/lib/dates";
 import type { VisualCardSpec } from "@/server/services/publishing/card-image";
 import { findMentionCandidates, sanitizeHashtags, validateMentions, type MentionCandidate } from "@/server/services/hashtags-mentions";
 import {
-  appendSources,
   buildPostMetadataSystemPrompt,
   buildPostMetadataUserPrompt,
   buildWriterSystemPrompt,
   buildWriterUserPrompt,
+  collectDossierCandidateImages,
   sanitizePostBody,
   type WriterPromptInput,
 } from "@/server/services/writing/prompts";
@@ -72,6 +72,7 @@ export const writerSchema = z.object({
   format: z.enum(["technical_insight", "research_breakdown", "project_update", "commentary"]).catch("technical_insight"),
   post: z.string().min(100).max(6000),
   source_ids: z.array(z.string()).max(6).default([]),
+  selected_image_ref: z.string().max(16).nullable().optional().catch(null),
   claims: z.array(z.object({ claim: z.string().max(800), source_id: z.string().nullable().optional() })).max(40).default([]),
   hashtags: z.array(z.object({ tag: z.string().max(60), reason: z.string().max(400).default("") })).max(8).default([]),
   mentions: z.array(z.object({ ref: z.string(), reason: z.string().max(400).default("") })).max(6).default([]),
@@ -358,9 +359,27 @@ async function persistDraft(
   const chosen = p.out.source_ids.map((id) => fetched.find((s) => s.id === id)).filter((s): s is NonNullable<typeof s> => !!s);
   const links = (chosen.length ? chosen : fetched.slice(0, 1)).slice(0, 3).map((s) => ({ url: s.url, title: s.title }));
   const body = sanitizePostBody(p.out.post);
-  const content = appendSources(body, links);
+  // Do not tack a trailing "Source: ..." footer onto every post; provenance stays in draft.source_links.
+  const content = body;
   const format = POST_FORMATS.some((f) => f.value === p.out.format) ? p.out.format : p.format;
   const visualCard = sanitizeVisualCard(p.out.visual_card);
+
+  const candidateImages = collectDossierCandidateImages(p.dossier);
+  const refMatch = p.out.selected_image_ref
+    ? candidateImages.find((im) => im.ref.toUpperCase() === p.out.selected_image_ref!.trim().toUpperCase())
+    : undefined;
+  // When the model didn't explicitly return a ref, prefer an authentic primary-source figure/photo if available.
+  const autoPicked =
+    p.out.selected_image_ref === null
+      ? null
+      : refMatch ?? candidateImages.find((im) => im.sourceId === "S1" && im.kind === "figure") ?? candidateImages.find((im) => im.sourceId === "S1") ?? null;
+
+  const keepManualExisting = p.existing?.image_url && p.existing?.generation_meta?.image_origin === "manual";
+  const imageUrl = keepManualExisting ? p.existing!.image_url : autoPicked?.url ?? null;
+  const imageAlt = keepManualExisting
+    ? p.existing!.image_alt
+    : (autoPicked?.alt?.trim() || p.out.title || p.topic.title).slice(0, 120);
+
   const meta = {
     model: p.writerModel,
     writer_model: p.writerModel,
@@ -372,14 +391,9 @@ async function persistDraft(
     had_personal_context: p.hadPersonalContext,
     reference_sample_count: p.referenceSampleCount,
     missing_voice_data: !p.hadPersonalContext || p.referenceSampleCount < 5,
+    image_origin: keepManualExisting ? "manual" : autoPicked ? "primary_source" : "fallback_poster",
     visual_card: visualCard,
   };
-
-  // v2.0: Default to the bespoke 1080x1350 (4:5 portrait) structured infographic
-  // instead of low-signal scraped og:image banners or tiny academic figures.
-  // Only preserve image_url when explicitly set on an existing draft by the user.
-  const imageUrl = p.existing?.image_url ?? null;
-  const imageAlt = p.existing?.image_alt ?? (p.out.title || p.topic.title).slice(0, 120);
 
   let draftId: string;
   let version: number;

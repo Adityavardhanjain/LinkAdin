@@ -128,7 +128,7 @@ export const DEFAULT_STYLE = {
     "Emoji bullets and emoji section headers",
   ],
   preferred_formats: ["technical_insight", "commentary", "research_breakdown"] as PostFormat[],
-  max_length: 900,
+  max_length: 1350,
   emoji_policy: "none_or_one" as const,
 };
 

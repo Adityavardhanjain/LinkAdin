@@ -93,10 +93,10 @@ describe("runRuleChecks", () => {
     }
   });
 
-  it("blocks posts over LinkedIn's 3,000 character limit and warns outside the 500-900 target band", () => {
+  it("blocks posts over LinkedIn's 3,000 character limit and warns outside the target band", () => {
     const long = GOOD_POST + "\n\n" + "More analysis. ".repeat(250);
     expect(runRuleChecks(long, ctx).find((f) => f.rule === "length_limit")?.severity).toBe("block");
-    const overStyle = "A ".repeat(520) + "\n\nSource: https://arxiv.org/abs/2411.01234";
+    const overStyle = "A ".repeat(760) + "\n\nSource: https://arxiv.org/abs/2411.01234";
     expect(runRuleChecks(overStyle, ctx).find((f) => f.rule === "length_style")?.severity).toBe("warn");
     const tooShort = "Short take on quantization trade-offs.\n\nSource: https://arxiv.org/abs/2411.01234";
     expect(runRuleChecks(tooShort, ctx).find((f) => f.rule === "too_short")?.severity).toBe("warn");

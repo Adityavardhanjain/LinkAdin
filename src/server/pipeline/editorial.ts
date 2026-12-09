@@ -55,10 +55,12 @@ export async function saveDraftEdit(ctx: PipelineCtx, draftId: string, content: 
 
 export async function saveDraftImage(ctx: PipelineCtx, draftId: string, imageUrl: string | null, imageAlt: string | null) {
   await assertEditable(ctx, draftId);
+  const draft = await getDraft(ctx, draftId);
   const url = imageUrl?.trim() || null;
   if (url && !/^https?:\/\/\S+$/i.test(url)) throw new Error("Image URL must start with http:// or https://.");
   const alt = imageAlt?.trim().slice(0, 120) || null;
-  const { error } = await ctx.db.from("drafts").update({ image_url: url, image_alt: alt }).eq("id", draftId).eq("user_id", ctx.userId);
+  const generation_meta = { ...(draft.generation_meta ?? {}), image_origin: url ? "manual" : "auto" };
+  const { error } = await ctx.db.from("drafts").update({ image_url: url, image_alt: alt, generation_meta }).eq("id", draftId).eq("user_id", ctx.userId);
   if (error) throw new Error(error.message);
 }
 

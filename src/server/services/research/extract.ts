@@ -63,7 +63,8 @@ export interface ExtractedPage {
   images: ExtractedImage[];
 }
 
-const SKIP_IMAGE_RE = /(\.(svg|ico)(\?|$)|favicon|sprite|avatar|profile[-_]?pic|logo[-_.]|badge|button|pixel|tracker|1x1|spacer|gravatar|emoji|shields\.io|\/icons?\/|\/social\/|static\/browse|bibsonomy|mendeley|reddit|facebook|linkedin|twitter[-_]?icon|share[-_]?icon|author[-_]?photo)/i;
+const SKIP_IMAGE_RE =
+  /(\.(svg|ico)(\?|$)|favicon|sprite|avatar|profile[-_]?pic|logo[-_.]|badge|button|pixel|tracker|1x1|spacer|gravatar|emoji|shields\.io|\/icons?\/|\/social\/|static\/browse|bibsonomy|mendeley|reddit|facebook|linkedin|twitter[-_]?icon|share[-_]?icon|author[-_]?photo|opengraph\.githubassets\.com|default[-_]?og|site[-_]?og|usenix_\d+_og|hq_building|[?&]crop=1\b)/i;
 
 function isCandidateImageUrl(url: string): boolean {
   if (!/^https?:\/\//.test(url)) return false;
@@ -111,16 +112,34 @@ export function extractPage(html: string, baseUrl: string, maxChars = 24000): Ex
   addImg(meta(html, ["og:image", "og:image:secure_url"]), ogAlt, "og");
   addImg(meta(html, ["twitter:image", "twitter:image:src"]), ogAlt, "twitter");
 
-  // Extract figures / article images (great for arXiv HTML papers and engineering blogs).
+  // Build a map of <figure> image src -> <figcaption> so architecture diagrams carry their real caption.
+  const figureCaptions = new Map<string, string>();
+  for (const fm of cleanedRegion.matchAll(/<figure[\s\S]*?<\/figure>/gi)) {
+    const block = fm[0];
+    const capMatch = block.match(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/i);
+    const caption = capMatch ? normalizeWhitespace(htmlToText(capMatch[1])).slice(0, 200) : "";
+    if (!caption) continue;
+    for (const im of block.matchAll(/<img\s[^>]*>/gi)) {
+      const s = firstMatch(im[0], /\b(?:data-lazy-src|data-src|src)=["']([^"']+)["']/i);
+      if (s && !s.startsWith("data:")) figureCaptions.set(s, caption);
+    }
+  }
+
+  // Extract figures / article images (architecture diagrams, telescope photos, product screenshots).
   for (const m of cleanedRegion.matchAll(/<img\s[^>]*>/gi)) {
     const tag = m[0];
-    const src = firstMatch(tag, /\bsrc=["']([^"']+)["']/i);
-    const alt = firstMatch(tag, /\balt=["']([^"']*)["']/i) ?? "";
+    const rawSrc =
+      firstMatch(tag, /\bdata-lazy-src=["']([^"']+)["']/i) ??
+      firstMatch(tag, /\bdata-src=["']([^"']+)["']/i) ??
+      firstMatch(tag, /\bsrc=["']([^"']+)["']/i);
+    if (!rawSrc || rawSrc.startsWith("data:")) continue;
+    const rawAlt = firstMatch(tag, /\balt=["']([^"']*)["']/i) ?? "";
+    const alt = rawAlt.trim() || figureCaptions.get(rawSrc) || "";
     const width = Number(firstMatch(tag, /\bwidth=["']?(\d+)/i) ?? 0);
     const height = Number(firstMatch(tag, /\bheight=["']?(\d+)/i) ?? 0);
-    if ((width > 0 && width < 200) || (height > 0 && height < 150)) continue;
-    addImg(src, alt, "figure");
-    if (images.length >= 6) break;
+    if ((width > 0 && width < 220) || (height > 0 && height < 150)) continue;
+    addImg(rawSrc, alt, "figure");
+    if (images.length >= 8) break;
   }
 
   const published = meta(html, ["article:published_time", "citation_publication_date", "citation_date", "date", "dc.date"]);

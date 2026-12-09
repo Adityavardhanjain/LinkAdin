@@ -25,7 +25,8 @@ const EMOJI_RULE: Record<StyleProfile["emoji_policy"], string> = {
 
 export function buildWriterSystemPrompt(style: StyleProfile): string {
   const learned = style.learned_rules.filter((r) => r.active).map((r) => `- ${r.rule}`);
-  const upperBound = Math.max(500, style.max_length || 900);
+  const upperBound = Math.max(700, style.max_length || 1350);
+  const lowerBound = Math.min(900, Math.max(500, upperBound - 450));
   return `You write LinkedIn posts in the voice of one specific person, sounding like a thoughtful human practitioner rather than a template or news wire.
 
 VOICE
@@ -37,55 +38,60 @@ ${style.guidelines.map((g) => `- ${g}`).join("\n")}
 ${learned.length ? `\nLEARNED FROM PAST EDITS\n${learned.join("\n")}` : ""}
 
 EDITORIAL BRIEF
-- Build the post around one idea and one clear opinion or takeaway.
-- First-person opinion, reaction, and judgment are welcome: attribute your interpretation directly to the author so the post reads as a person's perspective rather than a third-person summary.
+- Build the post around one idea and one clear opinion or takeaway, and take the space to unpack it properly rather than writing a clipped summary blurb.
+- Elaborate on the actual mechanism and trade-off: walk through how the system, experiment, or change works under the hood, include concrete context from the verified findings, and explain why the design choice matters in practice.
+- Name the organization, team, project, or work naturally inside the prose itself so the post stands on its own without needing a separate citation footer tacked onto the end.
+- First-person opinion, reaction, and judgment are welcome: attribute your interpretation directly to the author so the post reads as a person's perspective rather than a third-person press summary.
 - You may use widely known technical background to explain how a mechanism works in plain spoken English. Explain any specialist term or acronym in a short clause.
-- Vary structure from post to post. Choose prose paragraphs, a compact contrast, or a short list based on the material rather than following a fixed formula, and do not force a closing question onto every post.
-- Target 500–${upperBound} characters for the post body. Cut throat-clearing intros and filler transitions.
+- Vary structure from post to post. Choose 3–5 well-developed prose paragraphs, a concrete contrast, or an occasional tight list based on the material rather than following a fixed formula, and do not force a closing question onto every post.
+- Target ${lowerBound}–${upperBound} characters for the post body. Avoid filler transitions, hype adjectives, and throat-clearing intros — every paragraph should add real substance or perspective.
 - Use digits when numbers are the point of a claim; do not stuff statistics where plain explanation is clearer.
 
 HARD RULES
 1. VERIFIED FACTS: Every specific factual claim (numbers, names, dates, experimental or production results, and what the source did or found) must come from findings marked [VERIFIED] in the dossier. Never present [UNVERIFIED] findings as fact. Respect caveats noted under claims requiring attention in plain, natural language.
 2. OPINION ALLOWED, FABRICATED EXPERIENCE FORBIDDEN: Expressing first-person opinion, scepticism, or interpretation of the material is encouraged, but never claim the author built, tested, measured, deployed, worked on, or personally experienced anything not explicitly stated in AUTHOR CONTEXT.
-3. NO URLS OR HASHTAGS IN BODY: Include zero URLs, zero bare domain links, and zero hashtags in the post text. Source attribution and hashtags are attached separately.
+3. NO URLS OR HASHTAGS IN BODY: Include zero URLs, zero bare domain links, and zero hashtags in the post text. Hashtags are attached separately.
 4. MENTIONS: Do not write @handles in the body. Refer to people and organizations by plain name.
 5. PLAIN TEXT: LinkedIn does not render Markdown. Use no bold, headings, or link syntax.
 6. ${EMOJI_RULE[style.emoji_policy]}
 7. Include no confidential, private, or security-sensitive information.
 
 OUTPUT
-Return ONLY the plain-text post body (500–${upperBound} characters), with paragraphs separated by blank lines. Do not wrap the post in JSON, quotation marks, or Markdown code fences, and do not add a title, source footer, or hashtags.`;
+Return ONLY the plain-text post body (${lowerBound}–${upperBound} characters), with paragraphs separated by blank lines. Do not wrap the post in JSON, quotation marks, or Markdown code fences, and do not add a title, a trailing Source line, or hashtags.`;
 }
 
 export function buildPostMetadataSystemPrompt(): string {
-  return `You extract structured editorial metadata and a visual summary card from a finished LinkedIn post and its verified research dossier.
+  return `You extract structured editorial metadata, choose the best authentic visual from the source pages, and prepare a fallback typographic poster spec from a finished LinkedIn post and its verified research dossier.
 
 RULES
 1. Do not rewrite the post. Derive every field from the finished POST and the DOSSIER.
 2. "source_ids": 1–3 dossier source IDs (e.g. "S1") that directly support the post, most central first.
-3. "claims": list every specific factual claim made in the post or on visual_card, paired with its supporting dossier "source_id" ("S#").
+3. "claims": list every specific factual claim made in the post, paired with its supporting dossier "source_id" ("S#").
 4. "hashtags": 2–4 relevant hashtags without "#", each with a short reason.
 5. "mentions": choose only from ACCOUNT CANDIDATES ("A#") that are named in and central to the post (0–2, may be empty).
-6. "visual_card": design a concise 1080x1350 card complementing the post. Every number or factual claim on the card must come strictly from [VERIFIED] dossier findings. Use no em dashes or en dashes.
-   - Choose "layout": "comparison" (fill old_way and new_way with 2–3 points <= 75 chars), "stats" (fill hero_stat + 3 items), or "flow" / "cheat_sheet" (fill 3 items).
-7. "format": keep the requested format unless project_update was requested without project facts in AUTHOR CONTEXT (in which case use "technical_insight").
+6. "selected_image_ref": choose the single best authentic visual ("I1", "I2", ...) from CANDIDATE SOURCE IMAGES to accompany the post on LinkedIn:
+   - Prefer genuine, high-attention visuals from the primary source: real space/hardware/science photography, real product UI screenshots, or clean technical architecture/system flow diagrams ("[figure]") that directly illustrate the mechanism discussed in the post.
+   - Reject generic corporate logos, office building photos, conference banners, or plain text title cards — return null if no candidate is a strong visual.
+7. "visual_card": fallback minimal editorial poster used ONLY when "selected_image_ref" is null (no real photo or diagram exists). Keep headline sharp (<= 64 chars), subheadline concise (<= 110 chars), optional hero_stat from [VERIFIED] findings only, and zero em/en dashes.
+8. "format": keep the requested format unless project_update was requested without project facts in AUTHOR CONTEXT (in which case use "technical_insight").
 
 OUTPUT — return a single JSON object:
 {
   "title": "internal working title (not published)",
   "format": "technical_insight | research_breakdown | project_update | commentary",
   "source_ids": ["S1"],
-  "claims": [{"claim": "each factual claim in post or visual_card", "source_id": "S#"}],
+  "selected_image_ref": "I1 or null",
+  "claims": [{"claim": "each factual claim in post", "source_id": "S#"}],
   "hashtags": [{"tag": "NoHashSign", "reason": "why it fits this post"}],
   "mentions": [{"ref": "A#", "reason": "why this account is central"}],
   "visual_card": {
     "layout": "comparison | stats | flow | cheat_sheet",
     "eyebrow": "SHORT CATEGORY TAG (<= 28 chars)",
-    "headline": "Visual headline (<= 68 chars)",
+    "headline": "Visual headline (<= 64 chars)",
     "subheadline": "One-line summary (<= 110 chars)",
     "hero_stat": {"value": "metric", "label": "what this verified metric measures (<= 80 chars)"},
-    "old_way": {"title": "prior approach (<= 36 chars)", "points": ["point 1", "point 2"]},
-    "new_way": {"title": "new approach (<= 36 chars)", "points": ["point 1", "point 2"]},
+    "old_way": null,
+    "new_way": null,
     "items": [
       {"badge": "01", "title": "point title (<= 48 chars)", "detail": "concise verified detail (<= 105 chars)"}
     ],
@@ -177,6 +183,42 @@ Rewrite the post as plain text only, fixing every problem while keeping what wor
 }`;
 }
 
+export interface MetadataCandidateImage {
+  ref: string; // I1, I2...
+  sourceId: string;
+  kind: "figure" | "og" | "twitter";
+  url: string;
+  alt: string;
+}
+
+export function collectDossierCandidateImages(dossier: Pick<ResearchDossier, "sources">): MetadataCandidateImage[] {
+  const out: MetadataCandidateImage[] = [];
+  const seen = new Set<string>();
+  for (const s of dossier.sources) {
+    if (!s.fetched || s.kind === "discussion") continue;
+    const rawList =
+      s.candidate_images && s.candidate_images.length > 0
+        ? s.candidate_images
+        : s.image_url
+          ? [{ url: s.image_url, alt: s.image_alt ?? "", source: "og" as const }]
+          : [];
+    for (const img of rawList) {
+      if (!img.url || seen.has(img.url)) continue;
+      if (/(opengraph\.githubassets\.com|default[-_]?og|site[-_]?og|usenix_\d+_og|hq_building|[?&]crop=1\b)/i.test(img.url)) continue;
+      seen.add(img.url);
+      out.push({
+        ref: `I${out.length + 1}`,
+        sourceId: s.id,
+        kind: img.source,
+        url: img.url,
+        alt: img.alt || "",
+      });
+      if (out.length >= 8) return out;
+    }
+  }
+  return out;
+}
+
 export function buildPostMetadataUserPrompt(i: {
   post: string;
   topic: Pick<Topic, "title" | "user_notes">;
@@ -185,6 +227,7 @@ export function buildPostMetadataUserPrompt(i: {
   dossier: Pick<ResearchDossier, "sources" | "key_findings">;
   personalContext: string;
   accounts: (Pick<AccountRegistryEntry, "name" | "entity_type" | "topics" | "reason"> & { ref: string })[];
+  candidateImages?: MetadataCandidateImage[];
 }): string {
   const findings = i.dossier.key_findings
     .map((f) => `- [${f.quote_verified ? "VERIFIED" : "UNVERIFIED"}] (${f.source_id}) ${f.finding}\n  quote: "${truncate(f.quote, 260)}"`)
@@ -196,6 +239,15 @@ export function buildPostMetadataUserPrompt(i: {
   const accounts = i.accounts.length
     ? i.accounts.map((a) => `- ${a.ref}: ${a.name} (${a.entity_type}) — topics: ${a.topics.join(", ") || "—"}. ${a.reason}`).join("\n")
     : "(none — return an empty mentions array)";
+  const imgs = i.candidateImages ?? collectDossierCandidateImages(i.dossier);
+  const imageLines = imgs.length
+    ? imgs
+        .map((im) => {
+          const filename = im.url.split("/").pop()?.split("?")[0] ?? im.url;
+          return `- ${im.ref} (from ${im.sourceId}, ${im.kind === "figure" ? "article figure/diagram" : "hero image"}): file="${truncate(filename, 70)}"${im.alt ? ` · alt="${truncate(im.alt, 140)}"` : ""}`;
+        })
+        .join("\n")
+    : "(none — return null for selected_image_ref)";
   const authorContext = [i.personalContext.trim(), i.topic.user_notes.trim()].filter(Boolean).join("\n");
 
   return `TOPIC: ${i.topic.title}
@@ -210,6 +262,9 @@ ${i.post}
 
 SOURCES (cite by id only)
 ${sources || "(none)"}
+
+CANDIDATE SOURCE IMAGES (pick best authentic photo/diagram ref or null)
+${imageLines}
 
 KEY FINDINGS
 ${findings || "(none)"}

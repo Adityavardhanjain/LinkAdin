@@ -229,9 +229,13 @@ export function DraftImageControl({
         {/* eslint-disable-next-line @next/next/no-img-element -- external custom image or 1080x1350 bespoke 4:5 infographic */}
         <img src={imageUrl || `/api/og/draft/${draftId}`} alt={imageAlt ?? "Draft infographic"} className="max-h-96 w-full object-contain" />
       </div>
-      {!imageUrl && (
+      {imageUrl ? (
         <p className="text-[11px] text-ink-faint">
-          Bespoke 1080×1350 (4:5 mobile portrait) infographic card — uploaded automatically via LinkedIn Images API on publish unless you paste a custom image URL below.
+          Primary visual selected from the source article — uploaded automatically via LinkedIn Images API on publish.
+        </p>
+      ) : (
+        <p className="text-[11px] text-ink-faint">
+          No figure or photo in the source — this minimal editorial poster will be uploaded unless you paste a custom image URL below.
         </p>
       )}
       {editable && (

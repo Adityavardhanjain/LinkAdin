@@ -169,6 +169,12 @@ export interface Topic {
 
 export type DossierSourceKind = "primary" | "independent" | "discussion" | "reference";
 
+export interface DossierCandidateImage {
+  url: string;
+  alt: string;
+  source: "og" | "twitter" | "figure";
+}
+
 export interface DossierSource {
   id: string; // S1, S2...
   url: string;
@@ -180,6 +186,7 @@ export interface DossierSource {
   excerpt: string; // trimmed retrieved text (only text actually fetched)
   image_url?: string | null;
   image_alt?: string | null;
+  candidate_images?: DossierCandidateImage[];
 }
 
 export interface KeyFinding {
