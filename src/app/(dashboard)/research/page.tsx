@@ -30,7 +30,7 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
 
   let q = db
     .from("topics")
-    .select("id, title, url, source_name, source_credibility, published_at, discovered_at, summary, pillar_id, status, total_score, eligible, gate_failures, scoring_rationale, duplicate_reason, llm_assessed, matched_keywords")
+    .select("id, title, url, source_name, source_credibility, published_at, discovered_at, summary, pillar_id, status, total_score, eligible, gate_failures, scoring_rationale, duplicate_reason, llm_assessed, matched_keywords, user_notes")
     .in("status", VIEWS[view].statuses)
     .gte("discovered_at", since)
     .order("total_score", { ascending: false, nullsFirst: false })
@@ -134,7 +134,7 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
                   )}
                 </div>
                 <div className="hidden shrink-0 md:block">
-                  <TopicQuickActions topicId={t.id} status={t.status} />
+                  <TopicQuickActions topicId={t.id} status={t.status} initialNote={t.user_notes} />
                 </div>
               </div>
             </Card>

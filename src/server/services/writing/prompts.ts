@@ -122,16 +122,20 @@ export function buildWriterUserPrompt(i: WriterPromptInput): string {
     ? i.samples.map((s, n) => `--- Sample ${n + 1} (${s.kind.replace("_", " ")}) ---\n${truncate(s.content, 1400)}`).join("\n\n")
     : "(No writing samples yet — follow the voice description closely.)";
 
-  const authorContext = [i.personalContext.trim(), i.topic.user_notes.trim() ? `Notes on this topic: ${i.topic.user_notes.trim()}` : ""]
+  const topicTake = i.topic.user_notes.trim();
+  const authorContext = [i.personalContext.trim(), topicTake ? `Notes on this topic: ${topicTake}` : ""]
     .filter(Boolean)
     .join("\n");
+  const primaryAngleBlock = topicTake
+    ? `\nAUTHOR'S TAKE — PRIMARY ANGLE (lead with this opinion and build the post around it; support all specific factual claims with [VERIFIED] findings)\n${topicTake}\n`
+    : "";
 
   return `TOPIC: ${i.topic.title}
 Found via: ${i.topic.source_name}${i.topic.published_at ? `, published ${i.topic.published_at.slice(0, 10)}` : ""}
 Pillar: ${i.pillar?.name ?? "—"}
 Requested format: ${i.format}
 ${FORMAT_GUIDANCE[i.format]}
-
+${primaryAngleBlock}
 AUTHOR CONTEXT (the ONLY personal facts you may state about the author)
 ${authorContext || "(none — do not make any personal claims about the author's work or experience)"}
 

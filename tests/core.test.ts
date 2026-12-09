@@ -3,7 +3,7 @@ import { computeResearchQuality, isPrimaryArtifactUrl, verifyQuote } from "@/ser
 import { parseFeed } from "@/server/services/research/connectors/feed-parser";
 import { extractPage } from "@/server/services/research/extract";
 import { computeEditDiff, aggregateRemovedPhrases } from "@/server/services/writing/edit-diff";
-import { appendSources, buildWriterSystemPrompt, sanitizePostBody } from "@/server/services/writing/prompts";
+import { appendSources, buildWriterSystemPrompt, buildWriterUserPrompt, sanitizePostBody } from "@/server/services/writing/prompts";
 import { runTwoStepWrite } from "@/server/pipeline/generate";
 import { resolveGeminiCandidateModels } from "@/server/llm";
 import { getLlmRoleWarnings } from "@/lib/env";
@@ -261,6 +261,33 @@ describe("writing helpers", () => {
     const parsed2 = parseBulkPastPosts(withDoubleBlankGap);
     expect(parsed2).toHaveLength(2);
     expect(parsed2[0].content).toBe("Post A paragraph one with enough length to count.\n\nPost A paragraph two.");
+  });
+
+  it("passes a topic note to the writer prompt as the primary angle to lead with", () => {
+    const baseInput = {
+      topic: { title: "2-bit Quantization", source_name: "Blog", published_at: "2026-11-20", user_notes: "Single-number perplexity hides arithmetic collapse." },
+      pillar: { name: "AI and Machine Learning", default_hashtags: ["MachineLearning"] },
+      format: "technical_insight" as const,
+      dossier: {
+        sources: [],
+        key_findings: [],
+        whats_new: "",
+        limitations: [],
+        counterarguments: [],
+        implications: [],
+        claims_requiring_attention: [],
+      },
+      personalContext: "",
+      samples: [],
+      accounts: [],
+      recentOpenings: [],
+    };
+    const withTake = buildWriterUserPrompt(baseInput);
+    expect(withTake).toContain("PRIMARY ANGLE (lead with this opinion");
+    expect(withTake).toContain("Single-number perplexity hides arithmetic collapse.");
+
+    const withoutTake = buildWriterUserPrompt({ ...baseInput, topic: { ...baseInput.topic, user_notes: "" } });
+    expect(withoutTake).not.toContain("PRIMARY ANGLE");
   });
 
   it("computes edit diffs that capture removed phrases and question endings", () => {

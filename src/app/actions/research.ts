@@ -51,8 +51,15 @@ export async function buildDossierAction(_: ActionResult | null, fd: FormData): 
 
 export async function generateFromTopicAction(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
   const result = await act(async () => {
+    const ctx = await userPipelineCtx();
+    const topicId = str(fd, "topicId");
+    const topicNote = str(fd, "topicNote").slice(0, 4000);
+    if (topicNote) {
+      const { error } = await ctx.db.from("topics").update({ user_notes: topicNote }).eq("id", topicId).eq("user_id", ctx.userId);
+      if (error) throw new Error(error.message);
+    }
     const format = str(fd, "format");
-    const r = await generateDraft(await userPipelineCtx(), str(fd, "topicId"), {
+    const r = await generateDraft(ctx, topicId, {
       manual: true,
       format: FORMATS.has(format) ? (format as PostFormat) : undefined,
       instruction: str(fd, "instruction") || undefined,

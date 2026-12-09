@@ -42,7 +42,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
             <TopicStatusBadge status={t.status} />
           </span>
         }
-        actions={<TopicQuickActions topicId={t.id} status={t.status} />}
+        actions={<TopicQuickActions topicId={t.id} status={t.status} initialNote={t.user_notes} />}
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
