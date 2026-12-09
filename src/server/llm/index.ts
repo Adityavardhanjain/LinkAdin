@@ -91,7 +91,9 @@ async function anthropicComplete(cfg: LlmConfig, req: CompletionRequest): Promis
 async function geminiComplete(cfg: LlmConfig, req: CompletionRequest): Promise<CompletionResult> {
   const model = pickModel(cfg, req.purpose);
   const generationConfig: Record<string, unknown> = {};
-  if (req.maxTokens) generationConfig.maxOutputTokens = req.maxTokens;
+  // Gemini 2.5/3 thinking models count internal thought tokens toward maxOutputTokens;
+  // allocate generous headroom so structured JSON responses never truncate mid-object.
+  if (req.maxTokens) generationConfig.maxOutputTokens = Math.max(req.maxTokens * 3, 8192);
   if (cfg.supportsTemperature && req.temperature !== undefined) generationConfig.temperature = req.temperature;
   if (req.json) generationConfig.responseMimeType = "application/json";
   const body = {
@@ -105,8 +107,11 @@ async function geminiComplete(cfg: LlmConfig, req: CompletionRequest): Promise<C
     body,
     cfg.timeoutMs,
   );
-  const candidates = data.candidates as { content?: { parts?: { text?: string }[] } }[] | undefined;
-  const text = candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("");
+  const candidates = data.candidates as { content?: { parts?: { text?: string; thought?: boolean }[] } }[] | undefined;
+  const text = candidates?.[0]?.content?.parts
+    ?.filter((p) => !p.thought)
+    .map((p) => p.text ?? "")
+    .join("");
   if (!text?.trim()) throw new LlmError("Empty completion from provider");
   return { text, model, provider: cfg.provider };
 }
