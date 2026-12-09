@@ -49,7 +49,7 @@ HARD RULES
 2. OPINION ALLOWED, FABRICATED EXPERIENCE FORBIDDEN: Expressing first-person opinion, scepticism, or interpretation of the material is encouraged, but never claim the author built, tested, measured, deployed, worked on, or personally experienced anything not explicitly stated in AUTHOR CONTEXT.
 3. NO URLS OR HASHTAGS IN BODY: Include zero URLs, zero bare domain links, and zero hashtags in the post text. Source attribution and hashtags are attached separately.
 4. MENTIONS: Do not write @handles in the body. Refer to people and organizations by plain name.
-5. PLAIN TEXT: LinkedIn does not render Markdown. Use no bold, headings, or link syntax, and do not use em dashes or en dashes.
+5. PLAIN TEXT: LinkedIn does not render Markdown. Use no bold, headings, or link syntax.
 6. ${EMOJI_RULE[style.emoji_policy]}
 7. Include no confidential, private, or security-sensitive information.
 
@@ -336,17 +336,71 @@ function replaceSpelledPercents(text: string): string {
     .replace(/\b(\d+(?:\.\d+)?)\s+percent\b/gi, "$1%");
 }
 
-/** Strips markdown, spelled-out percentages, and em dashes the model might still produce. */
+const RANGE_UNITS = "(?:%|x|ms|s|m|h|k|M|B|GB|TB|MB|KB|bps|Hz)";
+
+function replaceDashesContextually(text: string): string {
+  let out = text;
+
+  // 1. Numeric / unit / currency ranges (e.g. "50-53%", "10–15ms", "2-4", "$10M-$20M", "2024–2026").
+  // Guard against ISO dates ("2026-11-20"), model slugs ("Llama-3.1-8B"), and compound adjectives ("2-bit").
+  const rangeRe = new RegExp(
+    `(?<![A-Za-z\\d.-])(\\$?\\d+(?:\\.\\d+)?(?:\\s*${RANGE_UNITS})?)\\s*[–—-]\\s*(\\$?\\d+(?:\\.\\d+)?(?:\\s*${RANGE_UNITS})?)(?![-.\\d]|[A-Za-z])`,
+    "g",
+  );
+  out = out.replace(rangeRe, "$1 to $2");
+
+  // 2. Process line-by-line so bullet prefixes ("- item") and line breaks stay intact.
+  out = out
+    .split("\n")
+    .map((line) => {
+      // Paired parenthetical dashes within a sentence: "X — short aside — continues" -> "X (short aside) continues"
+      let l = line.replace(
+        /(\S),?[ \t]*(?:—|–|[ \t]+--?[ \t]+)[ \t]*([^—–\n.!?]{2,80}?),?[ \t]*(?:—|–|[ \t]+--?[ \t]+)[ \t]*([a-z][^\n]*)/g,
+        (_m, before: string, aside: string, after: string) => `${before} (${aside.trim().replace(/^,\s*|\s*,$/g, "")}) ${after.trimStart()}`,
+      );
+
+      // Single clause dashes: spaced " - " / " -- " / " — " / " – ", or unspaced em/en dash "word—word".
+      const clauseDashRe = /([^\s,;:.!?])[,;]?[ \t]*(?:[ \t]+(?:—|–|--|-)[ \t]+|—|–)[ \t]*,?[ \t]*(\S)/g;
+      l = l.replace(clauseDashRe, (_m, prevChar: string, nextChar: string, offset: number, full: string) => {
+        const prefix = full.slice(0, offset + 1);
+        const currentSentence = prefix.split(/[.!?]\s+/).pop() ?? prefix;
+        const alreadyHasColon = currentSentence.includes(":");
+
+        if (/^[A-Z]/.test(nextChar)) {
+          return `${prevChar}. ${nextChar}`;
+        }
+        if (alreadyHasColon && /^[a-z]/.test(nextChar)) {
+          return `${prevChar}. ${nextChar.toUpperCase()}`;
+        }
+        return `${prevChar}: ${nextChar}`;
+      });
+
+      return l;
+    })
+    .join("\n");
+
+  return out;
+}
+
+/** Strips markdown, spelled-out percentages, and replaces dashes contextually without comma splices. */
 export function sanitizePostBody(text: string): string {
-  return replaceSpelledPercents(text)
-    .replace(/\r\n/g, "\n")
-    .replace(/\*\*(.+?)\*\*/g, "$1")
-    .replace(/__(.+?)__/g, "$1")
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, "$1")
-    .replace(/(^|\s)#([A-Za-z][A-Za-z0-9]+)/g, "$1$2") // hashtags are managed separately
-    .replace(/\s*[—–]\s*/g, ", ")
-    .replace(/,\s*,/g, ",")
+  return replaceDashesContextually(
+    replaceSpelledPercents(text)
+      .replace(/\r\n/g, "\n")
+      .replace(/\*\*(.+?)\*\*/g, "$1")
+      .replace(/__(.+?)__/g, "$1")
+      .replace(/^#{1,6}\s+/gm, "")
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, "$1")
+      .replace(/(^|\s)#([A-Za-z][A-Za-z0-9]+)/g, "$1$2"), // hashtags are managed separately
+  )
+    .replace(/,\s*,+/g, ",")
+    .replace(/([.:;])\s*,/g, "$1")
+    .replace(/,\s*([.:;])/g, "$1")
+    .replace(/(^|[.!?]\s+)([a-z])/gm, (m, lead: string, ch: string) => {
+      // Never leave a lowercase letter immediately after a sentence-ending period.
+      if (/\b(?:e\.g|i\.e|vs|etc)\.\s+$/i.test(lead)) return m;
+      return `${lead}${ch.toUpperCase()}`;
+    })
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

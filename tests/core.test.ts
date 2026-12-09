@@ -100,10 +100,46 @@ describe("extractPage", () => {
 });
 
 describe("writing helpers", () => {
-  it("sanitizes markdown, inline hashtags, spelled-out percentages, markdown links, and em dashes", () => {
+  it("sanitizes markdown, inline hashtags, spelled-out percentages, and markdown links", () => {
     expect(sanitizePostBody("## Title\n**Bold** cut costs by sixty-six percent and 65.4 percent [link](https://x.com) #Tag — really\n\n\n\nEnd")).toBe(
-      "Title\nBold cut costs by 66% and 65.4% link Tag, really\n\nEnd",
+      "Title\nBold cut costs by 66% and 65.4% link Tag: really\n\nEnd",
     );
+  });
+
+  it("replaces clause dashes and hyphenated ranges contextually without comma splices or lowercase-after-period artefacts", () => {
+    // Uppercase after dash -> period
+    expect(sanitizePostBody("The queue saturated - Tail latency tripled.")).toBe("The queue saturated. Tail latency tripled.");
+    expect(sanitizePostBody("Most benchmarks test throughput — Production fails on tail latency.")).toBe(
+      "Most benchmarks test throughput. Production fails on tail latency.",
+    );
+
+    // Lowercase after dash -> colon (or capitalized new sentence when a colon already exists)
+    expect(sanitizePostBody("The reason is simple - locks serialize every reader.")).toBe(
+      "The reason is simple: locks serialize every reader.",
+    );
+    expect(sanitizePostBody("One rule: measure tail latency - averages hide stalls.")).toBe(
+      "One rule: measure tail latency. Averages hide stalls.",
+    );
+
+    // Paired parenthetical dashes -> parentheses
+    expect(sanitizePostBody("The storage engine — built for local NVMe — avoids lock contention.")).toBe(
+      "The storage engine (built for local NVMe) avoids lock contention.",
+    );
+
+    // Numeric and unit ranges -> "to"
+    expect(sanitizePostBody("Accuracy landed at 50-53% across 2–4 shards with 10-15ms p99 and $10M-$20M budget.")).toBe(
+      "Accuracy landed at 50 to 53% across 2 to 4 shards with 10 to 15ms p99 and $10M to $20M budget.",
+    );
+
+    // Preserves compound adjectives, model names, ISO dates, and bullet lists
+    expect(sanitizePostBody("Tested Llama-3.1-8B with 2-bit per-channel weights on 2026-11-20:\n- first item\n- second item")).toBe(
+      "Tested Llama-3.1-8B with 2-bit per-channel weights on 2026-11-20:\n- first item\n- second item",
+    );
+
+    // Never leaves ", ," or lowercase-after-period artefacts
+    const messy = sanitizePostBody("Bad punctuation, — , fixed cleanly. next sentence starts clean.");
+    expect(messy).not.toContain(", ,");
+    expect(messy).toBe("Bad punctuation: fixed cleanly. Next sentence starts clean.");
   });
 
   it("appends clean URL-free native source attribution to avoid LinkedIn outbound-link penalty", () => {
