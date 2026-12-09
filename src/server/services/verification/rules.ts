@@ -45,16 +45,17 @@ const GENERIC_CLOSERS: RegExp[] = [
   /what are your thoughts\??$/i,
 ];
 
-/** First-person claims of having done/experienced something. */
+/** First-person claims of having personally built, tested, measured, deployed, or worked on something (distinct from first-person opinion). */
 const EXPERIENCE_PATTERNS: RegExp[] = [
-  /\b(I|we)\s+(have\s+|'ve\s+|recently\s+|just\s+)?(built|created|developed|tested|benchmarked|ran|trained|fine-tuned|deployed|implemented|measured|experimented|prototyped|shipped|replicated|reproduced|profiled|migrated|designed|led|launched|interviewed|surveyed)\b/i,
-  /\b(I|we)\s*(have|'ve)\s+been\s+(working|building|using|experimenting|testing|running)\b/i,
-  /\bin my (experience|work|research|lab|team|company|project|experiments?)\b/i,
+  /\b(I|we)\s+(have\s+|'ve\s+|had\s+|recently\s+|just\s+)?(built|created|developed|tested|benchmarked|ran|trained|fine-tuned|deployed|implemented|measured|experimented|prototyped|shipped|replicated|reproduced|profiled|migrated|designed|led|launched|interviewed|surveyed|worked\s+on)\b/i,
+  /\b(I|we)\s*(have|'ve)\s+been\s+(working\s+on|building|using|experimenting|testing|running|deploying)\b/i,
+  /\bin my (experience|work|research|lab|team|company|project|experiments?|production)\b/i,
   /\b(at|in) my (company|job|workplace|employer|startup|team)\b/i,
-  /\bwhen I (worked|was working|built|tried|tested|used|ran)\b/i,
-  /\bmy (team|colleagues|students|startup|company|lab)\b/i,
-  /\bI\s+(tried|used|found that|noticed in my|discovered)\b/i,
-  /\bour (team|results|experiments?|benchmarks?|system|paper)\b/i,
+  /\bwhen I (worked|was working|built|tried|tested|used|ran|deployed|measured)\b/i,
+  /\bmy (team|colleagues|students|startup|company|lab|employer)\b/i,
+  /\b(I|we)\s+(tried|used)\s+(this|it|them|their)\b/i,
+  /\bI\s+noticed\s+in\s+my\b/i,
+  /\bour (team|results|experiments?|benchmarks?|system|paper|production|deployment)\b/i,
 ];
 
 const SENSITIVE_PATTERNS: { re: RegExp; label: string; severity: "block" | "warn" }[] = [

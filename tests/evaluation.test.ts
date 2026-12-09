@@ -38,10 +38,20 @@ describe("runRuleChecks", () => {
     expect(runRuleChecks(specificCloser, ctx).map((f) => f.rule)).not.toContain("generic_closing");
   });
 
-  it("blocks fabricated first-person experience when no personal context exists", () => {
-    const post = GOOD_POST.replace("The authors report", "I tested this last week and the authors report");
-    const f = runRuleChecks(post, ctx).find((x) => x.rule === "personal_claim");
-    expect(f?.severity).toBe("block");
+  it("blocks fabricated first-person experience (built/tested/measured/deployed/worked on) when no personal context exists", () => {
+    const blockedCases = [
+      "I tested this last week and the authors report",
+      "I built a similar quantizer and the authors report",
+      "We measured the same drop in production and the authors report",
+      "I deployed 2-bit weights last quarter and the authors report",
+      "I worked on per-channel quantization and the authors report",
+      "I tried this on a retrieval cluster and the authors report",
+    ];
+    for (const replacement of blockedCases) {
+      const post = GOOD_POST.replace("The authors report", replacement);
+      const f = runRuleChecks(post, ctx).find((x) => x.rule === "personal_claim");
+      expect(f?.severity, `expected block for: ${replacement}`).toBe("block");
+    }
   });
 
   it("only warns about first-person claims when the author supplied personal context", () => {
@@ -50,9 +60,19 @@ describe("runRuleChecks", () => {
     expect(f?.severity).toBe("warn");
   });
 
-  it("allows first-person opinions that are not experience claims", () => {
-    const post = GOOD_POST.replace("That asymmetry suggests", "I suspect this asymmetry suggests");
-    expect(runRuleChecks(post, ctx).find((x) => x.rule === "personal_claim")).toBeUndefined();
+  it("allows first-person opinion and reaction phrasing that are not experience claims", () => {
+    const allowedOpinions = [
+      "I think this asymmetry suggests",
+      "I'd argue this asymmetry suggests",
+      "What I find interesting is that this asymmetry suggests",
+      "I find that framing misleading because this asymmetry suggests",
+      "I suspect this asymmetry suggests",
+      "My take is that this asymmetry suggests",
+    ];
+    for (const replacement of allowedOpinions) {
+      const post = GOOD_POST.replace("That asymmetry suggests", replacement);
+      expect(runRuleChecks(post, ctx).find((x) => x.rule === "personal_claim"), `expected allowed for: ${replacement}`).toBeUndefined();
+    }
   });
 
   it("blocks URLs that are not dossier sources (no fabricated citations)", () => {

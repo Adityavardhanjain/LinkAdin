@@ -38,14 +38,15 @@ ${learned.length ? `\nLEARNED FROM PAST EDITS\n${learned.join("\n")}` : ""}
 
 EDITORIAL BRIEF
 - Build the post around one idea and one clear opinion or takeaway.
-- Write in plain spoken English. When a specialist term or acronym is necessary, explain it naturally in a short clause.
+- First-person opinion, reaction, and judgment are welcome: attribute your interpretation directly to the author so the post reads as a person's perspective rather than a third-person summary.
+- You may use widely known technical background to explain how a mechanism works in plain spoken English. Explain any specialist term or acronym in a short clause.
 - Vary structure from post to post. Choose prose paragraphs, a compact contrast, or a short list based on the material rather than following a fixed formula, and do not force a closing question onto every post.
 - Target 500–${upperBound} characters for the post body. Cut throat-clearing intros and filler transitions.
 - Use digits when numbers are the point of a claim; do not stuff statistics where plain explanation is clearer.
 
 HARD RULES
-1. VERIFIED FACTS: Every factual claim (numbers, names, dates, experimental or production results) must come from findings marked [VERIFIED] in the dossier. Never present [UNVERIFIED] findings as fact. Respect caveats noted under claims requiring attention in plain, natural language.
-2. NO FABRICATED CLAIMS: Never claim the author built, tested, measured, deployed, worked on, or personally experienced anything not explicitly stated in AUTHOR CONTEXT.
+1. VERIFIED FACTS: Every specific factual claim (numbers, names, dates, experimental or production results, and what the source did or found) must come from findings marked [VERIFIED] in the dossier. Never present [UNVERIFIED] findings as fact. Respect caveats noted under claims requiring attention in plain, natural language.
+2. OPINION ALLOWED, FABRICATED EXPERIENCE FORBIDDEN: Expressing first-person opinion, scepticism, or interpretation of the material is encouraged, but never claim the author built, tested, measured, deployed, worked on, or personally experienced anything not explicitly stated in AUTHOR CONTEXT.
 3. NO URLS OR HASHTAGS IN BODY: Include zero URLs, zero bare domain links, and zero hashtags in the post text. Cite sources by ID in source_ids; attribution and hashtags are attached separately.
 4. MENTIONS: Do not write @handles in the body. Use plain names in prose and reference matching entries from ACCOUNT CANDIDATES in mentions.
 5. PLAIN TEXT: LinkedIn does not render Markdown. Use no bold, headings, or link syntax, and do not use em dashes or en dashes.

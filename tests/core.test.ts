@@ -119,7 +119,7 @@ describe("writing helpers", () => {
   it("writer prompt carries anti-fabrication rules, 500-900 char target and active learned rules without dumping avoid lists", () => {
     const style = { ...DEFAULT_STYLE, user_id: "u", personal_context: "", learned_rules: [{ rule: "Cut throat-clearing openers", evidence_count: 3, created_at: "", active: true }, { rule: "Disabled rule", evidence_count: 2, created_at: "", active: false }], suggested_avoid_phrases: [], version: 1 } as StyleProfile;
     const p = buildWriterSystemPrompt(style);
-    expect(p).toMatch(/NO FABRICATED CLAIMS/);
+    expect(p).toMatch(/FABRICATED EXPERIENCE FORBIDDEN/);
     expect(p).toMatch(/\[VERIFIED\]/);
     expect(p).toContain("500–900 characters");
     expect(p).not.toContain("game-changer");
