@@ -16,28 +16,28 @@ const evolutionSchema = z.object({
   what_is_working_summary: z.string().max(1000).default(""),
 });
 
-const LEARN_SYSTEM = `You are the editorial performance strategist and prompt optimizer for a technical LinkedIn publishing engine.
-You analyze ALL-TIME historical post performance across every published post (not just last week) alongside the author's historical edits, and you auto-update the writing engine's prompt rules, voice description, preferred formats, and target length.
+const LEARN_SYSTEM = `You are the editorial performance analyst for a technical LinkedIn publishing engine.
+You analyze historical post performance alongside the author's manual edits to distill concise writing rules.
 
 Performance signals provided per post:
-- First-party automatic human reader clicks ("unique_clicks", "total_clicks") on the post's tracked source links — a high-intent signal that readers stopped scrolling, read the post, and clicked through.
-- Optional LinkedIn impression/reaction/comment/repost metrics when available.
+- Primary signal: LinkedIn post metrics (impressions, reactions, comments, reposts — entered manually or synced via API).
+- Secondary signal (legacy posts with outbound links only): first-party tracked source clicks. Because current posts omit external URLs from the body, absence of clicks is normal and NEVER indicates poor performance.
 
 Optimization objective:
-- Maximize genuine reader engagement, **Reposts**, **Likes**, and **Source Link Clicks** while strictly preserving **technical legitimacy, factual accuracy, and human warmth**.
-- NEVER recommend fake controversy, cringe engagement bait ("Agree?", "Let that sink in"), corporate clichés, fabricated personal claims, or em dashes (—).
-- Look closely at ALL-TIME patterns: which openings, hooks, lengths, pillars, and formats earn the strongest engagement vs. which ones underperform.
+- Identify patterns in topics, formats, lengths, and openings that earn genuine reactions, comments, and reposts while preserving technical accuracy and natural voice.
+- Never recommend engagement bait, clichés, fabricated personal experience, or rigid templates.
 - Produce:
-  1. "rules": up to 12 crisp, imperative writing prompt rules (≤ 25 words each) backed by cumulative all-time data or edits. Drop old rules contradicted by overall data.
-  2. "preferred_formats": order post formats so the highest-performing format across all-time analytics comes first (keep "project_update" out of #1 unless personal projects dominate).
-  3. "recommended_max_length": target body character count (500–1200) matching the best-performing length bucket across all-time posts.
-  4. "voice_refinement": an updated, cohesive voice_description (2–4 sentences) incorporating what resonates best across all-time data while staying warm, conversational, clear to non-specialists, rigorous, and free of em dashes. Only provide if >= 3 measured posts exist.
-  5. "what_is_working_summary": 2–3 sentences summarizing what is working across all-time posts and what you adjusted in the prompt.
+  1. "rules": up to 12 concise writing rules (<= 25 words each) backed by the author's edits or measured post performance.
+  2. "preferred_formats": ordered formats ONLY when >= 3 measured posts exist.
+  3. "recommended_max_length": target body character count (500–1200) ONLY when >= 3 measured posts exist.
+  4. "voice_refinement": a refined 2–3 sentence voice_description ONLY when >= 3 measured posts exist; omit otherwise.
+  5. "what_is_working_summary": 1–3 sentences summarizing what the edits or measured metrics show.
 
 Return ONLY valid JSON matching:
 {"rules":[{"rule","evidence_count"}],"preferred_formats":[...],"recommended_max_length":850,"voice_refinement":"...","what_is_working_summary":"..."}`;
 
-interface MeasuredPost {
+export interface MeasuredPost {
+  id: string;
   publishedAt: string;
   pillar: string;
   format: string;
@@ -51,7 +51,112 @@ interface MeasuredPost {
   comments: number | null;
   reposts: number | null;
   compositeScore: number;
-  signalKind: "linkedin+clicks" | "tracked_clicks";
+  signalKind: "post_metrics" | "post_metrics+clicks" | "legacy_clicks";
+}
+
+function hasRecordedPostMetrics(m: PostMetrics | undefined): boolean {
+  if (!m) return false;
+  return [m.impressions, m.reactions, m.comments, m.reposts, m.members_reached].some(
+    (v) => typeof v === "number" && v >= 0,
+  );
+}
+
+/**
+ * Builds the list of measured posts using `post_metrics` (impressions, reactions,
+ * comments, reposts) as the primary signal. URL-free posts never populate `click_stats`,
+ * so posts without `post_metrics` are included ONLY if that specific post recorded
+ * legacy tracked clicks (`uniqueClicks > 0`) — never as fake zero-score observations.
+ */
+export function buildMeasuredPosts(
+  posts: Pick<PublishedPost, "id" | "draft_id" | "pillar_id" | "format" | "content" | "published_at">[],
+  latestMetrics: Map<string, PostMetrics>,
+  clicksByDraft: Map<string, ClickStats>,
+  pillarName: Map<string, string>,
+): MeasuredPost[] {
+  return posts
+    .map((p): MeasuredPost | null => {
+      const m = latestMetrics.get(p.id);
+      const cs = p.draft_id ? clicksByDraft.get(p.draft_id) : undefined;
+      const uniqueClicks = cs?.unique_clicks ?? 0;
+      const totalClicks = cs?.total_clicks ?? 0;
+      const hasMetrics = hasRecordedPostMetrics(m);
+
+      if (!hasMetrics && uniqueClicks <= 0) return null;
+
+      const bodyOnly = p.content.split(/\n\s*Sources?:/)[0].trim();
+      const chars = bodyOnly.length;
+      const impressions = m?.impressions ?? null;
+      const reactions = m?.reactions ?? null;
+      const comments = m?.comments ?? null;
+      const reposts = m?.reposts ?? null;
+
+      const weightedInteractions = (reposts ?? 0) * 4 + (comments ?? 0) * 3 + (reactions ?? 0);
+      let primaryScore = 0;
+      if (hasMetrics) {
+        if (impressions && impressions > 0) {
+          const engRatePct = (weightedInteractions / impressions) * 100;
+          primaryScore = engRatePct * 12 + Math.log1p(weightedInteractions) * 8 + Math.log1p(impressions) * 1.5;
+        } else {
+          primaryScore = weightedInteractions * 2;
+        }
+      }
+      const clickBonus = uniqueClicks * 1.5;
+      const compositeScore = Math.round((primaryScore + clickBonus) * 100) / 100;
+
+      return {
+        id: p.id,
+        publishedAt: p.published_at.slice(0, 10),
+        pillar: p.pillar_id ? pillarName.get(p.pillar_id) ?? "Unassigned" : "Unassigned",
+        format: p.format ?? "unknown",
+        chars,
+        lengthBucket: chars < 500 ? "short (<500)" : chars <= 900 ? "medium (500-900)" : "long (>900)",
+        opening: truncate(bodyOnly.split("\n").find((l) => l.trim()) ?? "", 200),
+        uniqueClicks,
+        totalClicks,
+        impressions,
+        reactions,
+        comments,
+        reposts,
+        compositeScore,
+        signalKind: hasMetrics && uniqueClicks > 0 ? "post_metrics+clicks" : hasMetrics ? "post_metrics" : "legacy_clicks",
+      };
+    })
+    .filter((x): x is MeasuredPost => x !== null)
+    .sort((a, b) => b.compositeScore - a.compositeScore);
+}
+
+/**
+ * Builds the `style_profiles` DB update payload.
+ * When `measuredPostCount === 0` (or `< 3`), NEVER rewrites `voice_description`,
+ * `max_length`, or `preferred_formats` — preventing the learner from overwriting
+ * the author's voice when no measured post performance exists.
+ */
+export function buildStyleLearningPatch(opts: {
+  style: StyleProfile;
+  suggestions: SuggestedAvoidPhrase[];
+  rules: LearnedRule[];
+  measuredPostCount: number;
+  llmEvolution?: z.infer<typeof evolutionSchema> | null;
+}): Partial<StyleProfile> {
+  const patch: Partial<StyleProfile> = {
+    suggested_avoid_phrases: opts.suggestions,
+    learned_rules: opts.rules,
+    version: opts.style.version + 1,
+  };
+
+  if (opts.measuredPostCount >= 3 && opts.llmEvolution) {
+    if (opts.llmEvolution.voice_refinement) {
+      patch.voice_description = opts.llmEvolution.voice_refinement.replace(/[—–]/g, ",");
+    }
+    if (opts.llmEvolution.preferred_formats?.length) {
+      patch.preferred_formats = opts.llmEvolution.preferred_formats as PostFormat[];
+    }
+    if (opts.llmEvolution.recommended_max_length) {
+      patch.max_length = opts.llmEvolution.recommended_max_length;
+    }
+  }
+
+  return patch;
 }
 
 function summarizeGroup(items: MeasuredPost[], keyFn: (p: MeasuredPost) => string): string {
@@ -66,9 +171,9 @@ function summarizeGroup(items: MeasuredPost[], keyFn: (p: MeasuredPost) => strin
       const avg = (fn: (x: MeasuredPost) => number) => Math.round((arr.reduce((a, b) => a + fn(b), 0) / n) * 100) / 100;
       const withImpr = arr.filter((x) => x.impressions && x.impressions > 0);
       const imprPart = withImpr.length
-        ? `, avg ${Math.round(withImpr.reduce((a, b) => a + (b.impressions ?? 0), 0) / withImpr.length)} impr`
+        ? `avg ${Math.round(withImpr.reduce((a, b) => a + (b.impressions ?? 0), 0) / withImpr.length)} impr, `
         : "";
-      return `- ${k} (n=${n}): avg ${avg((x) => x.uniqueClicks)} unique clicks (${avg((x) => x.totalClicks)} total)${imprPart}, composite score ${avg((x) => x.compositeScore)}`;
+      return `- ${k} (n=${n}): ${imprPart}avg ${avg((x) => x.reactions ?? 0)} reactions, avg ${avg((x) => x.comments ?? 0)} comments, avg ${avg((x) => x.reposts ?? 0)} reposts, composite score ${avg((x) => x.compositeScore)}`;
     })
     .join("\n");
 }
@@ -128,55 +233,12 @@ export async function learnFromEdits(ctx: PipelineCtx) {
     if (cs) clicksByDraft.set(d.id as string, cs);
   }
 
-  // Only evaluate posts at least 24 hours old (unless they already have engagement) so brand-new posts aren't penalized.
-  const minAgeCutoff = Date.now() - 24 * 3_600_000;
-  const anyTrackedClicksExist = [...clicksByDraft.values()].some((c) => (c.total_clicks ?? 0) > 0);
-
-  const measuredPosts: MeasuredPost[] = ((posts ?? []) as PublishedPost[])
-    .map((p): MeasuredPost | null => {
-      const m = latestMetrics.get(p.id);
-      const cs = p.draft_id ? clicksByDraft.get(p.draft_id) : undefined;
-      const uniqueClicks = cs?.unique_clicks ?? 0;
-      const totalClicks = cs?.total_clicks ?? 0;
-      const hasLi = !!(m && m.impressions && m.impressions > 0);
-      const mature = new Date(p.published_at).getTime() <= minAgeCutoff;
-
-      // Include post if it has LinkedIn metrics, OR if automatic click tracking has live signal and the post is >=24h old (or already has clicks).
-      if (!hasLi && !(uniqueClicks > 0 || (anyTrackedClicksExist && mature))) return null;
-
-      const bodyOnly = p.content.split(/\n\s*Sources?:/)[0].trim();
-      const chars = bodyOnly.length;
-      const reactions = m?.reactions ?? null;
-      const comments = m?.comments ?? null;
-      const reposts = m?.reposts ?? null;
-
-      // Composite score blends reposts/likes engagement rate (when present) with automatic unique reader clicks.
-      const liScore =
-        hasLi && m?.impressions
-          ? (((reposts ?? 0) * 3 + (comments ?? 0) * 2 + (reactions ?? 0)) / m.impressions) * 100
-          : 0;
-      const clickScore = uniqueClicks * 2.5 + Math.min(totalClicks, uniqueClicks * 2) * 0.5;
-      const compositeScore = Math.round((hasLi ? liScore * 10 + clickScore : clickScore) * 100) / 100;
-
-      return {
-        publishedAt: p.published_at.slice(0, 10),
-        pillar: p.pillar_id ? pillarName.get(p.pillar_id) ?? "Unassigned" : "Unassigned",
-        format: p.format ?? "unknown",
-        chars,
-        lengthBucket: chars < 500 ? "short (<500)" : chars <= 900 ? "medium (500-900)" : "long (>900)",
-        opening: truncate(bodyOnly.split("\n").find((l) => l.trim()) ?? "", 200),
-        uniqueClicks,
-        totalClicks,
-        impressions: m?.impressions ?? null,
-        reactions,
-        comments,
-        reposts,
-        compositeScore,
-        signalKind: hasLi ? "linkedin+clicks" : "tracked_clicks",
-      };
-    })
-    .filter((x): x is MeasuredPost => x !== null)
-    .sort((a, b) => b.compositeScore - a.compositeScore);
+  const measuredPosts = buildMeasuredPosts(
+    (posts ?? []) as PublishedPost[],
+    latestMetrics,
+    clicksByDraft,
+    pillarName,
+  );
 
   const pairs = edited
     .slice(0, 12)
@@ -187,9 +249,7 @@ export async function learnFromEdits(ctx: PipelineCtx) {
     .filter((p) => p.generated && p.approved);
 
   let rules: LearnedRule[] = style.learned_rules;
-  let updatedVoice = style.voice_description;
-  let updatedFormats = style.preferred_formats;
-  let updatedMaxLength = style.max_length;
+  let llmEvolution: z.infer<typeof evolutionSchema> | null = null;
   let summary = "";
 
   if (pairs.length >= 2 || measuredPosts.length >= 2) {
@@ -200,13 +260,14 @@ export async function learnFromEdits(ctx: PipelineCtx) {
             .join("\n\n")
         : "(fewer than 2 manual edits recorded)";
 
-      let analyticsSection = "(fewer than 2 measured posts so far)";
+      let analyticsSection = "(no measured post metrics yet — do NOT propose voice_refinement, preferred_formats, or recommended_max_length)";
       if (measuredPosts.length >= 2) {
         const top = measuredPosts.slice(0, 12);
         const bottom = measuredPosts.length > 4 ? measuredPosts.slice(-Math.min(8, Math.floor(measuredPosts.length / 2))) : [];
         const fmtPost = (p: MeasuredPost, i: number) => {
-          const li = p.impressions ? `, ${p.impressions} impr, ${p.reactions ?? 0} likes, ${p.reposts ?? 0} reposts, ${p.comments ?? 0} comm` : "";
-          return `${i + 1}. [${p.publishedAt} | ${p.pillar} | ${p.format} | ${p.chars} chars] ${p.uniqueClicks} unique reader clicks (${p.totalClicks} total)${li} | score=${p.compositeScore}\n   Hook: "${p.opening}"`;
+          const impr = p.impressions !== null ? `${p.impressions} impr, ` : "";
+          const clicks = p.uniqueClicks > 0 ? `, ${p.uniqueClicks} legacy clicks` : "";
+          return `${i + 1}. [${p.publishedAt} | ${p.pillar} | ${p.format} | ${p.chars} chars] ${impr}${p.reactions ?? 0} reactions, ${p.comments ?? 0} comments, ${p.reposts ?? 0} reposts${clicks} | score=${p.compositeScore}\n   Opening: "${p.opening}"`;
         };
 
         analyticsSection = [
@@ -227,6 +288,7 @@ export async function learnFromEdits(ctx: PipelineCtx) {
         { system: LEARN_SYSTEM, messages: [{ role: "user", content: user }], temperature: 0.2, maxTokens: 2000 },
         evolutionSchema,
       );
+      llmEvolution = data;
       const now = new Date().toISOString();
       const disabled = new Set(style.learned_rules.filter((r) => !r.active).map((r) => r.rule.toLowerCase()));
       rules = [
@@ -235,26 +297,22 @@ export async function learnFromEdits(ctx: PipelineCtx) {
           .map((r) => ({ rule: r.rule.replace(/[—–]/g, ","), evidence_count: r.evidence_count, created_at: now, active: true })),
         ...style.learned_rules.filter((r) => !r.active),
       ];
-
-      if (measuredPosts.length >= 3) {
-        if (data.voice_refinement) updatedVoice = data.voice_refinement.replace(/[—–]/g, ",");
-        if (data.preferred_formats?.length) updatedFormats = data.preferred_formats as PostFormat[];
-        if (data.recommended_max_length) updatedMaxLength = data.recommended_max_length;
-      }
       summary = data.what_is_working_summary;
     } catch (e) {
       run.error(e, "All-time prompt evolution");
     }
   }
 
-  const update: Partial<StyleProfile> = {
-    suggested_avoid_phrases: suggestions,
-    learned_rules: rules,
-    voice_description: updatedVoice,
-    preferred_formats: updatedFormats,
-    max_length: updatedMaxLength,
-    version: style.version + 1,
-  };
+  const update = buildStyleLearningPatch({
+    style,
+    suggestions,
+    rules,
+    measuredPostCount: measuredPosts.length,
+    llmEvolution,
+  });
+  const effectiveFormats = update.preferred_formats ?? style.preferred_formats;
+  const effectiveMaxLength = update.max_length ?? style.max_length;
+
   await ctx.db.from("style_profiles").update(update).eq("user_id", ctx.userId);
   await ctx.db.from("feedback_events").insert({
     user_id: ctx.userId,
@@ -266,8 +324,10 @@ export async function learnFromEdits(ctx: PipelineCtx) {
       edits_considered: edited.length,
       all_time_published_posts: (posts ?? []).length,
       all_time_measured_posts: measuredPosts.length,
-      preferred_formats: updatedFormats,
-      max_length: updatedMaxLength,
+      voice_rewritten: Boolean(update.voice_description),
+      max_length_rewritten: Boolean(update.max_length),
+      preferred_formats: effectiveFormats,
+      max_length: effectiveMaxLength,
       summary,
     },
   });
@@ -276,8 +336,10 @@ export async function learnFromEdits(ctx: PipelineCtx) {
     allTimeMeasuredPosts: measuredPosts.length,
     editsConsidered: edited.length,
     activeRules: rules.filter((r) => r.active).length,
-    preferredFormats: updatedFormats,
-    targetMaxLength: updatedMaxLength,
-    summary: summary || "Waiting for tracked clicks or metrics on published posts to evolve prompts.",
+    voiceRewritten: Boolean(update.voice_description),
+    maxLengthRewritten: Boolean(update.max_length),
+    preferredFormats: effectiveFormats,
+    targetMaxLength: effectiveMaxLength,
+    summary: summary || "No measured post metrics yet — enter impressions, reactions, comments, and reposts on Analytics to unlock performance learning.",
   });
 }

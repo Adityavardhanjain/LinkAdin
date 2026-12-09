@@ -8,12 +8,14 @@ import { runTwoStepWrite } from "@/server/pipeline/generate";
 import { resolveGeminiCandidateModels } from "@/server/llm";
 import { getLlmRoleWarnings } from "@/lib/env";
 import { parseBulkPastPosts } from "@/lib/sample-import";
+import { buildMeasuredPosts, buildStyleLearningPatch } from "@/server/pipeline/learn";
+import { rewriteLinksForTracking } from "@/server/services/publishing/click-tracker";
 import type { LlmClient } from "@/server/llm/types";
 import { findMentionCandidates, sanitizeHashtags, validateMentions } from "@/server/services/hashtags-mentions";
 import { contentHash, decryptSecret, encryptSecret } from "@/lib/crypto";
 import { extractJson } from "@/server/llm/json";
 import { DEFAULT_STYLE } from "@/server/defaults";
-import type { AccountRegistryEntry, StyleProfile } from "@/lib/types";
+import type { AccountRegistryEntry, PostMetrics, StyleProfile } from "@/lib/types";
 
 const SOURCE = `We find that keeping per-channel scales in 8-bit precision while quantizing weights to 2 bits preserves 98.7% of baseline accuracy on long-context retrieval. Degradation is concentrated in multi-step arithmetic tasks.`;
 
@@ -288,6 +290,49 @@ describe("writing helpers", () => {
 
     const withoutTake = buildWriterUserPrompt({ ...baseInput, topic: { ...baseInput.topic, user_notes: "" } });
     expect(withoutTake).not.toContain("PRIMARY ANGLE");
+  });
+
+  it("skips voice_description and max_length rewrites when no measured posts exist and uses post_metrics as primary signal", () => {
+    // Confirm URL-free posts never emit /go shortlinks, so click_stats is never populated on URL-free posts.
+    const urlFree = appendSources("Short opinionated take on storage trade-offs.", [
+      { url: "https://blog.cloudflare.com/kv", title: "KV Latency" },
+    ]);
+    expect(rewriteLinksForTracking(urlFree, "https://link-adin.vercel.app", "d-1", ["https://blog.cloudflare.com/kv"])).toBe(urlFree);
+
+    // Even if an older legacy post had tracked clicks, unmeasured URL-free posts are NOT counted as 0-score measured posts.
+    const posts = [
+      { id: "p-new-unmeasured", draft_id: "d-new", pillar_id: "pil-1", format: "technical_insight" as const, content: urlFree, published_at: "2026-12-01T09:00:00Z" },
+      { id: "p-measured-strong", draft_id: "d-strong", pillar_id: "pil-1", format: "commentary" as const, content: "Strong measured post body.", published_at: "2026-12-02T09:00:00Z" },
+      { id: "p-measured-weak", draft_id: "d-weak", pillar_id: "pil-1", format: "research_breakdown" as const, content: "Weak measured post body.", published_at: "2026-12-03T09:00:00Z" },
+    ];
+    const metrics = new Map<string, PostMetrics>([
+      ["p-measured-strong", { id: "m1", published_post_id: "p-measured-strong", impressions: 2400, members_reached: null, reactions: 65, comments: 14, reposts: 9, profile_views: null, data_source: "manual", notes: null, captured_at: "2026-12-05T00:00:00Z" }],
+      ["p-measured-weak", { id: "m2", published_post_id: "p-measured-weak", impressions: 900, members_reached: null, reactions: 8, comments: 0, reposts: 0, profile_views: null, data_source: "manual", notes: null, captured_at: "2026-12-05T00:00:00Z" }],
+    ]);
+    const clicks = new Map([["d-weak", { total_clicks: 3, unique_clicks: 2, visitors: ["v1", "v2"], last_clicked_at: null }]]);
+    const measured = buildMeasuredPosts(posts, metrics, clicks, new Map([["pil-1", "Systems"]]));
+
+    expect(measured.map((m) => m.id)).toEqual(["p-measured-strong", "p-measured-weak"]);
+    expect(measured[0].signalKind).toBe("post_metrics");
+
+    const baseStyle = { ...DEFAULT_STYLE, user_id: "u", personal_context: "", learned_rules: [], suggested_avoid_phrases: [], version: 2 } as StyleProfile;
+    const patchWithZeroMeasured = buildStyleLearningPatch({
+      style: baseStyle,
+      suggestions: [],
+      rules: [{ rule: "Lead with concrete mechanism", evidence_count: 2, created_at: "", active: true }],
+      measuredPostCount: 0,
+      llmEvolution: {
+        rules: [{ rule: "Lead with concrete mechanism", evidence_count: 2 }],
+        voice_refinement: "Rewritten voice from thin air that should be ignored completely.",
+        recommended_max_length: 1150,
+        preferred_formats: ["commentary"],
+        what_is_working_summary: "Edits only",
+      },
+    });
+    expect(patchWithZeroMeasured.voice_description).toBeUndefined();
+    expect(patchWithZeroMeasured.max_length).toBeUndefined();
+    expect(patchWithZeroMeasured.preferred_formats).toBeUndefined();
+    expect(patchWithZeroMeasured.learned_rules).toHaveLength(1);
   });
 
   it("computes edit diffs that capture removed phrases and question endings", () => {

@@ -42,11 +42,9 @@ export default async function OverviewPage() {
   ]);
 
   let totalUniqueClicks = 0;
-  let totalClicks = 0;
   for (const d of publishedDrafts.data ?? []) {
-    const cs = ((d.generation_meta as Record<string, unknown> | null)?.click_stats as { unique_clicks?: number; total_clicks?: number } | undefined);
+    const cs = ((d.generation_meta as Record<string, unknown> | null)?.click_stats as { unique_clicks?: number } | undefined);
     totalUniqueClicks += cs?.unique_clicks ?? 0;
-    totalClicks += cs?.total_clicks ?? 0;
   }
 
   const runRows = (runs.data ?? []) as ResearchRun[];
@@ -77,12 +75,12 @@ export default async function OverviewPage() {
         )}
         <Stat label="Published this week" value={publishedWeek.count ?? 0} hint={`Target: ${prefs?.target_posts_per_week ?? 5}/week`} />
         <Stat
-          label={impressions === null ? "Reader clicks (auto)" : "All-time impressions"}
-          value={impressions === null ? totalUniqueClicks.toLocaleString() : impressions.toLocaleString()}
+          label="All-time impressions"
+          value={impressions === null ? "—" : impressions.toLocaleString()}
           hint={
             impressions === null
-              ? `${totalClicks.toLocaleString()} total source clicks · automatic /go tracking`
-              : `${engagements?.toLocaleString() ?? "—"} engagements · ${totalUniqueClicks.toLocaleString()} clicks`
+              ? "Enter post metrics on Analytics"
+              : `${engagements?.toLocaleString() ?? "—"} engagements${totalUniqueClicks > 0 ? ` · ${totalUniqueClicks.toLocaleString()} legacy clicks` : ""}`
           }
         />
       </div>
@@ -192,7 +190,16 @@ export default async function OverviewPage() {
                     </div>
                     <p className="mt-0.5 text-xs text-ink-faint">
                       {formatDate(p.published_at, tz)}
-                      {m ? ` · ${m.impressions?.toLocaleString() ?? "—"} impressions · ${m.reactions ?? "—"} reactions (${m.data_source === "manual" ? "manual" : "API"})` : " · no metrics yet"}
+                      {m ? (
+                        ` · ${m.impressions?.toLocaleString() ?? "—"} impressions · ${m.reactions ?? "—"} reactions (${m.data_source === "manual" ? "manual" : "API"})`
+                      ) : (
+                        <>
+                          {" · "}
+                          <Link href={`/analytics#post-${p.id}`} className="font-medium text-accent hover:underline">
+                            Enter metrics →
+                          </Link>
+                        </>
+                      )}
                       {p.post_url && (
                         <>
                           {" · "}

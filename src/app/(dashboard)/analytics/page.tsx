@@ -10,7 +10,12 @@ import type { ClickStats } from "@/server/services/publishing/click-tracker";
 
 export const metadata = { title: "Analytics" };
 
-type Agg = { posts: number; uniqueClicks: number; totalClicks: number; withImpr: number; impressions: number; engagements: number };
+type Agg = { posts: number; measured: number; withImpr: number; impressions: number; engagements: number };
+
+function hasMetrics(m: PostMetrics | undefined): boolean {
+  if (!m) return false;
+  return [m.impressions, m.reactions, m.comments, m.reposts, m.members_reached].some((v) => typeof v === "number");
+}
 
 function engagementRate(m: PostMetrics | undefined): number | null {
   if (!m || !m.impressions) return null;
@@ -41,6 +46,8 @@ export default async function AnalyticsPage() {
   }
 
   const ps = (posts ?? []) as PublishedPost[];
+  const unmeasuredPosts = ps.filter((p) => !hasMetrics(latest.get(p.id)));
+  const measuredCount = ps.length - unmeasuredPosts.length;
   const pillarName = new Map(((pillars ?? []) as Pick<ContentPillar, "id" | "name">[]).map((p) => [p.id, p.name]));
   const formatLabel = new Map(POST_FORMATS.map((f) => [f.value as string, f.label]));
 
@@ -48,16 +55,16 @@ export default async function AnalyticsPage() {
     const out = new Map<string, Agg>();
     for (const p of ps) {
       const k = key(p);
-      const a = out.get(k) ?? { posts: 0, uniqueClicks: 0, totalClicks: 0, withImpr: 0, impressions: 0, engagements: 0 };
+      const a = out.get(k) ?? { posts: 0, measured: 0, withImpr: 0, impressions: 0, engagements: 0 };
       a.posts++;
-      const cs = p.draft_id ? clicksByDraft.get(p.draft_id) : undefined;
-      a.uniqueClicks += cs?.unique_clicks ?? 0;
-      a.totalClicks += cs?.total_clicks ?? 0;
       const m = latest.get(p.id);
+      if (hasMetrics(m)) {
+        a.measured++;
+        a.engagements += (m?.reactions ?? 0) + (m?.comments ?? 0) + (m?.reposts ?? 0);
+      }
       if (m?.impressions) {
         a.withImpr++;
         a.impressions += m.impressions;
-        a.engagements += (m.reactions ?? 0) + (m.comments ?? 0) + (m.reposts ?? 0);
       }
       out.set(k, a);
     }
@@ -66,24 +73,64 @@ export default async function AnalyticsPage() {
   const byPillar = group((p) => (p.pillar_id ? pillarName.get(p.pillar_id) ?? "Unknown" : "Unassigned"));
   const byFormat = group((p) => (p.format ? formatLabel.get(p.format) ?? p.format : "Unknown"));
 
-  const totalUniqueClicks = ps.reduce((a, p) => a + ((p.draft_id ? clicksByDraft.get(p.draft_id)?.unique_clicks : 0) ?? 0), 0);
-  const totalClicks = ps.reduce((a, p) => a + ((p.draft_id ? clicksByDraft.get(p.draft_id)?.total_clicks : 0) ?? 0), 0);
   const withImpr = ps.filter((p) => latest.get(p.id)?.impressions);
   const totalImpr = withImpr.reduce((a, p) => a + (latest.get(p.id)!.impressions ?? 0), 0);
+  const totalReactions = ps.reduce((a, p) => a + (latest.get(p.id)?.reactions ?? 0), 0);
+  const totalComments = ps.reduce((a, p) => a + (latest.get(p.id)?.comments ?? 0), 0);
+  const totalReposts = ps.reduce((a, p) => a + (latest.get(p.id)?.reposts ?? 0), 0);
   const rates = ps.map((p) => engagementRate(latest.get(p.id))).filter((r): r is number => r !== null);
 
   return (
     <>
-      <PageHeader title="Analytics" description="Automatic first-party reader click tracking on every post — zero extra LinkedIn API permissions required." />
+      <PageHeader
+        title="Analytics"
+        description="Impressions, reactions, comments, and reposts are the primary performance signal for learning."
+      />
 
       <div className="mb-6 space-y-4">
-        <Notice tone="good" title="Automatic first-party click analytics active">
-          Every new published post routes its source link(s) through your own <code className="font-mono">/go/…</code> redirect, filtering out bots (including <code className="font-mono">LinkedInBot</code>) and automatically counting <strong>unique human readers</strong> and <strong>total clicks</strong>. Every Sunday at 20:00 IST, all historical posts are analyzed together to evolve your writing prompts automatically.
+        <Notice tone={unmeasuredPosts.length > 0 ? "warn" : "neutral"} title={unmeasuredPosts.length > 0 ? `${unmeasuredPosts.length} published post${unmeasuredPosts.length === 1 ? " needs" : "s need"} metrics` : "Why manual or CSV metrics matter"}>
+          Published posts intentionally omit external URLs from the post body, so <code className="font-mono">/go/…</code> shortlink clicks are not generated on URL-free posts. Enter <strong>impressions, reactions, comments, and reposts</strong> below (or paste a LinkedIn Top Posts CSV export) — until measured posts exist, the learning loop will never overwrite your voice description or target length.
         </Notice>
+
+        {unmeasuredPosts.length > 0 && (
+          <Card>
+            <CardHeader
+              title="Log metrics for published posts"
+              subtitle="Enter numbers from LinkedIn on posts published 24h+ ago so the learner has real engagement data"
+            />
+            <ul className="divide-y divide-line">
+              {unmeasuredPosts.slice(0, 5).map((p) => (
+                <li key={p.id} id={`post-${p.id}`} className="px-5 py-3.5">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <p className="line-clamp-1 text-sm font-medium text-ink">{p.content.split("\n")[0]}</p>
+                    <span className="text-xs text-ink-faint">
+                      {formatDate(p.published_at, tz)}
+                      {p.post_url && (
+                        <>
+                          {" · "}
+                          <ExternalLink href={p.post_url}>Open on LinkedIn</ExternalLink>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <ActionForm action={addManualMetricsAction} hidden={{ publishedPostId: p.id }} className="grid grid-cols-2 gap-2 sm:grid-cols-5" resetOnSuccess>
+                    <Input name="impressions" inputMode="numeric" placeholder="Impressions" className="h-8 text-xs" />
+                    <Input name="reactions" inputMode="numeric" placeholder="Reactions" className="h-8 text-xs" />
+                    <Input name="comments" inputMode="numeric" placeholder="Comments" className="h-8 text-xs" />
+                    <Input name="reposts" inputMode="numeric" placeholder="Reposts" className="h-8 text-xs" />
+                    <SubmitButton size="sm" variant="primary" className="h-8 w-full">
+                      Save metrics
+                    </SubmitButton>
+                  </ActionForm>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
 
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
-            <CardHeader title="Optional: Bulk paste LinkedIn impressions/likes/reposts" subtitle="If you ever export Top Posts CSV from LinkedIn, paste it here to blend impressions/reposts with click tracking" />
+            <CardHeader title="Bulk import LinkedIn Analytics CSV" subtitle="Export Top Posts CSV from LinkedIn and paste rows to update multiple posts at once" />
             <CardBody>
               <ActionForm action={importAnalyticsCsvAction} className="space-y-2" resetOnSuccess>
                 <Field label="CSV / TSV rows">
@@ -95,21 +142,21 @@ export default async function AnalyticsPage() {
                   />
                 </Field>
                 <SubmitButton size="sm" variant="secondary" pendingText="Importing…">
-                  Import metrics
+                  Import CSV metrics
                 </SubmitButton>
               </ActionForm>
             </CardBody>
           </Card>
 
           <Card>
-            <CardHeader title="All-time prompt evolution" subtitle="Runs automatically every Sunday at 20:00 IST" />
+            <CardHeader title="Learning loop" subtitle={`${measuredCount}/${ps.length} published posts measured`} />
             <CardBody className="space-y-3 text-xs text-ink-soft">
               <p>
-                Analyzes <strong>all</strong> historical published posts using automatic reader clicks (plus any impressions/reposts) and auto-updates your prompt rules, voice, and preferred formats.
+                Uses recorded impressions, reactions, comments, and reposts alongside your manual draft edits. Voice and target length are only adjusted once 3+ measured posts exist.
               </p>
               <ActionForm action={learnNowAction}>
-                <SubmitButton size="sm" variant="primary" className="w-full" pendingText="Analyzing all-time data…">
-                  Analyze all-time data &amp; update prompts now
+                <SubmitButton size="sm" variant="secondary" className="w-full" pendingText="Running learning pass…">
+                  Run learning pass now
                 </SubmitButton>
               </ActionForm>
             </CardBody>
@@ -118,18 +165,18 @@ export default async function AnalyticsPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Published posts" value={ps.length} hint="All-time" />
-        <Stat label="Unique reader clicks" value={totalUniqueClicks.toLocaleString()} hint={`${totalClicks.toLocaleString()} total clicks (automatic)`} />
-        <Stat label="Avg clicks / post" value={ps.length ? (totalUniqueClicks / ps.length).toFixed(1) : "—"} hint="Bot-filtered human readers" />
+        <Stat label="Measured posts" value={`${measuredCount} / ${ps.length}`} hint={unmeasuredPosts.length ? `${unmeasuredPosts.length} awaiting entry` : "All posts measured"} />
         <Stat
           label="Impressions"
           value={withImpr.length ? totalImpr.toLocaleString() : "—"}
-          hint={rates.length ? `Median ${median(rates).toFixed(2)}% eng. rate` : "Optional (CSV/API)"}
+          hint={rates.length ? `Median ${median(rates).toFixed(2)}% eng. rate` : "Enter manually or via CSV"}
         />
+        <Stat label="Reactions" value={measuredCount ? totalReactions.toLocaleString() : "—"} hint={measuredCount ? `${(totalReactions / measuredCount).toFixed(1)} avg / measured post` : "No metrics yet"} />
+        <Stat label="Comments & reposts" value={measuredCount ? `${totalComments} · ${totalReposts}` : "—"} hint="Comments · Reposts" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        {[{ title: "By content pillar (all-time)", rows: byPillar }, { title: "By post format (all-time)", rows: byFormat }].map((g) => (
+        {[{ title: "By content pillar", rows: byPillar }, { title: "By post format", rows: byFormat }].map((g) => (
           <Card key={g.title}>
             <CardHeader title={g.title} />
             <CardBody>
@@ -139,7 +186,7 @@ export default async function AnalyticsPage() {
                     <tr>
                       <th className="pb-2 font-medium" />
                       <th className="pb-2 text-right font-medium">Posts</th>
-                      <th className="pb-2 text-right font-medium">Avg clicks</th>
+                      <th className="pb-2 text-right font-medium">Avg engagements</th>
                       <th className="pb-2 text-right font-medium">Avg impr.</th>
                     </tr>
                   </thead>
@@ -148,7 +195,7 @@ export default async function AnalyticsPage() {
                       <tr key={k}>
                         <td className="py-2 text-ink">{k}</td>
                         <td className="py-2 text-right tabular-nums">{a.posts}</td>
-                        <td className="py-2 text-right tabular-nums">{(a.uniqueClicks / a.posts).toFixed(1)}</td>
+                        <td className="py-2 text-right tabular-nums">{a.measured ? (a.engagements / a.measured).toFixed(1) : <span className="text-ink-faint">—</span>}</td>
                         <td className="py-2 text-right tabular-nums">{a.withImpr ? Math.round(a.impressions / a.withImpr).toLocaleString() : <span className="text-ink-faint">—</span>}</td>
                       </tr>
                     ))}
@@ -163,29 +210,29 @@ export default async function AnalyticsPage() {
       </div>
 
       <Card className="mt-6">
-        <CardHeader title="All published posts" subtitle="Unique clicks & total clicks are tracked automatically via /go shortlinks." />
+        <CardHeader title="All published posts" subtitle="Primary metrics: impressions, reactions, comments, and reposts." />
         {ps.length ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[920px] text-sm">
               <thead className="border-b border-line text-left text-xs text-ink-faint">
                 <tr>
                   <th className="px-5 py-2 font-medium">Post</th>
-                  <th className="px-2 py-2 text-right font-medium">Unique clicks</th>
-                  <th className="px-2 py-2 text-right font-medium">Total clicks</th>
                   <th className="px-2 py-2 text-right font-medium">Impr.</th>
-                  <th className="px-2 py-2 text-right font-medium">Likes</th>
-                  <th className="px-2 py-2 text-right font-medium">Comm.</th>
+                  <th className="px-2 py-2 text-right font-medium">Reactions</th>
+                  <th className="px-2 py-2 text-right font-medium">Comments</th>
                   <th className="px-2 py-2 text-right font-medium">Reposts</th>
-                  <th className="px-2 py-2 font-medium">Tracking</th>
-                  <th className="px-5 py-2 font-medium">Optional manual</th>
+                  <th className="px-2 py-2 text-right font-medium">Legacy clicks</th>
+                  <th className="px-2 py-2 font-medium">Source</th>
+                  <th className="px-5 py-2 font-medium">Metrics</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {ps.map((p) => {
                   const m = latest.get(p.id);
                   const cs = p.draft_id ? clicksByDraft.get(p.draft_id) : undefined;
+                  const measured = hasMetrics(m);
                   return (
-                    <tr key={p.id} className="align-top">
+                    <tr key={p.id} id={!measured ? undefined : `post-${p.id}`} className="align-top">
                       <td className="max-w-[280px] px-5 py-3">
                         <p className="line-clamp-2 text-ink">{p.content.split("\n")[0]}</p>
                         <p className="mt-0.5 text-xs text-ink-faint">
@@ -198,34 +245,41 @@ export default async function AnalyticsPage() {
                           )}
                         </p>
                       </td>
-                      <td className="px-2 py-3 text-right font-medium tabular-nums text-ink">{cs?.unique_clicks ?? 0}</td>
-                      <td className="px-2 py-3 text-right tabular-nums">{cs?.total_clicks ?? 0}</td>
                       <td className="px-2 py-3 text-right tabular-nums">{n(m?.impressions)}</td>
-                      <td className="px-2 py-3 text-right tabular-nums">{n(m?.reactions)}</td>
+                      <td className="px-2 py-3 text-right font-medium tabular-nums text-ink">{n(m?.reactions)}</td>
                       <td className="px-2 py-3 text-right tabular-nums">{n(m?.comments)}</td>
                       <td className="px-2 py-3 text-right tabular-nums">{n(m?.reposts)}</td>
+                      <td className="px-2 py-3 text-right tabular-nums text-ink-faint">{cs?.unique_clicks ? cs.unique_clicks : "—"}</td>
                       <td className="px-2 py-3">
-                        <div className="flex flex-wrap gap-1">
-                          <Badge tone="good" title="First-party /go shortlink click tracking">Auto clicks</Badge>
-                          {m && <DataSourceBadge source={m.data_source} />}
-                        </div>
+                        {m ? <DataSourceBadge source={m.data_source} /> : <Badge tone="warn">Unmeasured</Badge>}
                       </td>
                       <td className="px-5 py-3">
                         <details>
-                          <summary className="cursor-pointer text-xs text-accent">Add</summary>
+                          <summary className="cursor-pointer text-xs font-medium text-accent">
+                            {measured ? "Update" : "Enter metrics"}
+                          </summary>
                           <ActionForm action={addManualMetricsAction} hidden={{ publishedPostId: p.id }} className="mt-2 grid w-56 grid-cols-2 gap-1.5" resetOnSuccess>
                             {[
-                              ["impressions", "Impressions"],
-                              ["members_reached", "Members reached"],
-                              ["reactions", "Reactions"],
-                              ["comments", "Comments"],
-                              ["reposts", "Reposts"],
-                              ["profile_views", "Profile views"],
-                            ].map(([k, label]) => (
-                              <Input key={k} name={k} inputMode="numeric" placeholder={label} className="h-7 text-xs" />
+                              ["impressions", "Impressions", m?.impressions],
+                              ["members_reached", "Members reached", m?.members_reached],
+                              ["reactions", "Reactions", m?.reactions],
+                              ["comments", "Comments", m?.comments],
+                              ["reposts", "Reposts", m?.reposts],
+                              ["profile_views", "Profile views", m?.profile_views],
+                            ].map(([k, label, cur]) => (
+                              <Input
+                                key={String(k)}
+                                name={String(k)}
+                                inputMode="numeric"
+                                defaultValue={typeof cur === "number" ? String(cur) : ""}
+                                placeholder={String(label)}
+                                className="h-7 text-xs"
+                              />
                             ))}
                             <div className="col-span-2">
-                              <SubmitButton size="sm" className="w-full">Save</SubmitButton>
+                              <SubmitButton size="sm" variant="primary" className="w-full">
+                                Save
+                              </SubmitButton>
                             </div>
                           </ActionForm>
                         </details>
@@ -238,7 +292,7 @@ export default async function AnalyticsPage() {
           </div>
         ) : (
           <CardBody>
-            <EmptyState title="Nothing published yet" description="Published posts and their automatic click analytics will appear here." />
+            <EmptyState title="Nothing published yet" description="Published posts will appear here so you can log impressions, reactions, comments, and reposts." />
           </CardBody>
         )}
       </Card>
