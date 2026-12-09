@@ -209,6 +209,7 @@ async function loadWriterInputs(ctx: PipelineCtx, topic: Topic, dossier: Researc
   return {
     pillar: pillar as Pick<ContentPillar, "name" | "default_hashtags"> | null,
     samples: ranked,
+    totalReferenceSamples: (samples ?? []).length,
     refMap,
     recentOpenings: ((recent ?? []) as { content: string }[]).map((p) => p.content.split("\n").find((l) => l.trim()) ?? ""),
   };
@@ -284,7 +285,21 @@ export async function generateDraft(ctx: PipelineCtx, topicId: string, opts: Gen
       existing ? { previousDraft: existing.content, issues: lastIssues.slice(0, 15), instruction: opts.instruction } : opts.instruction ? { previousDraft: "", issues: [], instruction: opts.instruction } : undefined,
     );
 
-    const persisted = await persistDraft(ctx, { topic, dossier, out, writerModel, metadataModel, format, existing, refMap: inputs.refMap, pillarHashtags: inputs.pillar?.default_hashtags ?? [], manual: !!opts.manual });
+    const hasPersonalContext = style.personal_context.trim().length > 0;
+    const persisted = await persistDraft(ctx, {
+      topic,
+      dossier,
+      out,
+      writerModel,
+      metadataModel,
+      format,
+      existing,
+      refMap: inputs.refMap,
+      pillarHashtags: inputs.pillar?.default_hashtags ?? [],
+      manual: !!opts.manual,
+      hadPersonalContext: hasPersonalContext,
+      referenceSampleCount: inputs.totalReferenceSamples,
+    });
     let evaluation = await evaluateDraft(ctx, persisted.id);
 
     // One automatic revision for fixable failures (never for missing evidence).
@@ -292,7 +307,21 @@ export async function generateDraft(ctx: PipelineCtx, topicId: string, opts: Gen
     if (!evaluation.passed && (opts.autoRevise ?? true) && fixable) {
       const current = must(await ctx.db.from("drafts").select("*").eq("id", persisted.id).single(), "Reload draft") as Draft;
       const { data: revised, writerModel: rwModel, metadataModel: rmModel } = await write({ previousDraft: current.content, issues: evaluation.issues.slice(0, 15) });
-      await persistDraft(ctx, { topic, dossier, out: revised, writerModel: rwModel, metadataModel: rmModel, format, existing: current, refMap: inputs.refMap, pillarHashtags: inputs.pillar?.default_hashtags ?? [], manual: !!opts.manual, origin: "auto_revision" });
+      await persistDraft(ctx, {
+        topic,
+        dossier,
+        out: revised,
+        writerModel: rwModel,
+        metadataModel: rmModel,
+        format,
+        existing: current,
+        refMap: inputs.refMap,
+        pillarHashtags: inputs.pillar?.default_hashtags ?? [],
+        manual: !!opts.manual,
+        hadPersonalContext: hasPersonalContext,
+        referenceSampleCount: inputs.totalReferenceSamples,
+        origin: "auto_revision",
+      });
       evaluation = await evaluateDraft(ctx, persisted.id);
     }
 
@@ -320,6 +349,8 @@ async function persistDraft(
     refMap: Map<string, MentionCandidate>;
     pillarHashtags: string[];
     manual: boolean;
+    hadPersonalContext: boolean;
+    referenceSampleCount: number;
     origin?: "generated" | "regenerated" | "auto_revision";
   },
 ): Promise<{ id: string }> {
@@ -338,6 +369,9 @@ async function persistDraft(
     manual_request: p.manual,
     topic_score: p.topic.total_score,
     topic_eligible: p.topic.eligible,
+    had_personal_context: p.hadPersonalContext,
+    reference_sample_count: p.referenceSampleCount,
+    missing_voice_data: !p.hadPersonalContext || p.referenceSampleCount < 5,
     visual_card: visualCard,
   };
 

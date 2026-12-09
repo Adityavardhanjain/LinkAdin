@@ -7,6 +7,7 @@ import { appendSources, buildWriterSystemPrompt, sanitizePostBody } from "@/serv
 import { runTwoStepWrite } from "@/server/pipeline/generate";
 import { resolveGeminiCandidateModels } from "@/server/llm";
 import { getLlmRoleWarnings } from "@/lib/env";
+import { parseBulkPastPosts } from "@/lib/sample-import";
 import type { LlmClient } from "@/server/llm/types";
 import { findMentionCandidates, sanitizeHashtags, validateMentions } from "@/server/services/hashtags-mentions";
 import { contentHash, decryptSecret, encryptSecret } from "@/lib/crypto";
@@ -238,6 +239,28 @@ describe("writing helpers", () => {
     expect(getLlmRoleWarnings({ writerModel: "gpt-5", evaluatorModel: "gpt-5-mini" })).toEqual([]);
     expect(resolveGeminiCandidateModels("gemini-3.1-pro-preview", "writer")).toEqual(["gemini-3.1-pro-preview"]);
     expect(resolveGeminiCandidateModels("gemini-3.6-flash", "default").length).toBeGreaterThan(1);
+  });
+
+  it("parses bulk-pasted past LinkedIn posts across --- dividers and double blank lines while keeping single paragraph breaks", () => {
+    const withDividers = [
+      "First post opening line about Postgres indexing.\n\nSecond paragraph inside the first post.",
+      "---",
+      "Second post opening line about streaming backpressure.\n\nSecond paragraph inside the second post.",
+      "---",
+      "Too short",
+      "---",
+      "First post opening line about Postgres indexing.\n\nSecond paragraph inside the first post.",
+    ].join("\n");
+    const parsed1 = parseBulkPastPosts(withDividers);
+    expect(parsed1).toHaveLength(2);
+    expect(parsed1[0].content).toContain("\n\nSecond paragraph inside the first post.");
+    expect(parsed1[1].title).toContain("Second post opening line");
+
+    const withDoubleBlankGap =
+      "Post A paragraph one with enough length to count.\n\nPost A paragraph two.\n\n\nPost B paragraph one with enough length to count as well.";
+    const parsed2 = parseBulkPastPosts(withDoubleBlankGap);
+    expect(parsed2).toHaveLength(2);
+    expect(parsed2[0].content).toBe("Post A paragraph one with enough length to count.\n\nPost A paragraph two.");
   });
 
   it("computes edit diffs that capture removed phrases and question endings", () => {

@@ -70,6 +70,7 @@ export function ActionForm({
   hidden,
   className,
   resetOnSuccess,
+  onSuccess,
   showMessage = true,
 }: {
   action: FormAction;
@@ -77,12 +78,20 @@ export function ActionForm({
   hidden?: Record<string, string | undefined | null>;
   className?: string;
   resetOnSuccess?: boolean;
+  onSuccess?: () => void;
   showMessage?: boolean;
 }) {
   const [state, formAction] = useActionState(action, null);
   const ref = useRef<HTMLFormElement>(null);
+  const onSuccessRef = useRef(onSuccess);
   useEffect(() => {
-    if (state?.ok && resetOnSuccess) ref.current?.reset();
+    onSuccessRef.current = onSuccess;
+  }, [onSuccess]);
+  useEffect(() => {
+    if (state?.ok) {
+      if (resetOnSuccess) ref.current?.reset();
+      onSuccessRef.current?.();
+    }
   }, [state, resetOnSuccess]);
   return (
     <form ref={ref} action={formAction} className={className}>

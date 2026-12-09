@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { relativeTime } from "@/lib/dates";
 import { POST_FORMATS, type ContentPillar, type StyleProfile, type WritingSample } from "@/lib/types";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Badge, Card, CardBody, CardHeader, EmptyState, Field, Input, PageHeader, Select, Tabs, Textarea } from "@/components/ui";
+import { BulkSampleImport } from "@/components/bulk-sample-import";
+import { Badge, Card, CardBody, CardHeader, EmptyState, Field, Input, Notice, PageHeader, Select, Tabs, Textarea } from "@/components/ui";
 import {
   addSampleAction,
   avoidSuggestionAction,
@@ -35,11 +37,43 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   ]);
   const s = style as StyleProfile;
   const ps = (pillars ?? []) as ContentPillar[];
+  const sampleRows = (samples ?? []) as WritingSample[];
+  const referenceSampleCount = sampleRows.filter((w) => w.use_as_reference).length;
+  const missingPersonalContext = !s?.personal_context?.trim();
+  const insufficientSamples = referenceSampleCount < 5;
 
   return (
     <>
       <PageHeader title="Writing Profile" description="How the writing engine should sound like you — and what it has learned from your edits." />
-      <Tabs active={tab} tabs={TABS.map((t) => ({ ...t, href: `/profile?tab=${t.key}`, count: t.key === "samples" ? samples?.length : undefined }))} />
+      {(missingPersonalContext || insufficientSamples) && (
+        <div className="mb-5 space-y-2.5">
+          {missingPersonalContext && (
+            <Notice tone="warn" title="Personal context is empty">
+              The writer currently has zero personal facts about your role, background, or systems you build — so it can never ground posts in your real work.{" "}
+              {tab !== "style" ? (
+                <Link href="/profile?tab=style" className="font-medium underline">
+                  Add your personal context →
+                </Link>
+              ) : (
+                "Fill in the Personal context box below (never prefilled automatically)."
+              )}
+            </Notice>
+          )}
+          {insufficientSamples && (
+            <Notice tone="warn" title={`Add more writing samples (${referenceSampleCount}/5 recommended active)`}>
+              Without at least 5 reference posts in your real voice, drafts fall back to generic rhythm.{" "}
+              {tab !== "samples" ? (
+                <Link href="/profile?tab=samples" className="font-medium underline">
+                  Bulk-paste your past posts →
+                </Link>
+              ) : (
+                "Use “Paste my past posts” below to import 5–20 past posts at once."
+              )}
+            </Notice>
+          )}
+        </div>
+      )}
+      <Tabs active={tab} tabs={TABS.map((t) => ({ ...t, href: `/profile?tab=${t.key}`, count: t.key === "samples" ? sampleRows.length : undefined }))} />
 
       {tab === "style" && s && (
         <ActionForm action={updateStyleAction} className="grid gap-6 lg:grid-cols-3">
@@ -108,46 +142,55 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
 
       {tab === "samples" && (
         <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="h-fit">
-            <CardHeader title="Add samples" subtitle="Your previous LinkedIn posts or other writing" />
-            <CardBody>
-              <ActionForm action={addSampleAction} className="space-y-3" resetOnSuccess>
-                <Field label="Title (optional)">
-                  <Input name="title" />
-                </Field>
-                <Field label="Content" hint="Paste one post, or several separated by a line containing only ---">
-                  <Textarea name="content" rows={12} required />
-                </Field>
-                <div className="grid grid-cols-2 gap-2">
-                  <Field label="Kind">
-                    <Select name="kind" defaultValue="linkedin_post">
-                      <option value="linkedin_post">LinkedIn post</option>
-                      <option value="article">Article</option>
-                      <option value="note">Note</option>
-                    </Select>
+          <div className="space-y-6">
+            <Card className="h-fit">
+              <CardHeader title="Paste my past posts" subtitle="Bulk-import 5–20 past LinkedIn posts at once" />
+              <CardBody>
+                <BulkSampleImport pillars={ps} />
+              </CardBody>
+            </Card>
+
+            <Card className="h-fit">
+              <CardHeader title="Add single sample" subtitle="An individual post, article, or note" />
+              <CardBody>
+                <ActionForm action={addSampleAction} className="space-y-3" resetOnSuccess>
+                  <Field label="Title (optional)">
+                    <Input name="title" />
                   </Field>
-                  <Field label="Pillar">
-                    <Select name="pillar_id" defaultValue="">
-                      <option value="">—</option>
-                      {ps.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </Select>
+                  <Field label="Content">
+                    <Textarea name="content" rows={7} required />
                   </Field>
-                </div>
-                <SubmitButton variant="primary" className="w-full">
-                  Add sample(s)
-                </SubmitButton>
-              </ActionForm>
-            </CardBody>
-          </Card>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="Kind">
+                      <Select name="kind" defaultValue="linkedin_post">
+                        <option value="linkedin_post">LinkedIn post</option>
+                        <option value="article">Article</option>
+                        <option value="note">Note</option>
+                      </Select>
+                    </Field>
+                    <Field label="Pillar">
+                      <Select name="pillar_id" defaultValue="">
+                        <option value="">—</option>
+                        {ps.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  </div>
+                  <SubmitButton variant="secondary" className="w-full">
+                    Add sample
+                  </SubmitButton>
+                </ActionForm>
+              </CardBody>
+            </Card>
+          </div>
           <div className="space-y-3 lg:col-span-2">
-            {!samples?.length ? (
-              <EmptyState title="No samples yet" description="Add 5–10 of your best posts. Approved drafts you edited are added automatically." />
+            {!sampleRows.length ? (
+              <EmptyState title="No writing samples yet" description="Use “Paste my past posts” on the left to import at least 5 of your best posts so the writer learns your real cadence. Approved drafts you edit are also added automatically." />
             ) : (
-              (samples as WritingSample[]).map((w) => (
+              sampleRows.map((w) => (
                 <Card key={w.id} className="px-5 py-4">
                   <div className="mb-2 flex items-center gap-2">
                     <Badge tone={w.kind === "approved_draft" ? "accent" : "neutral"}>{w.kind.replace("_", " ")}</Badge>

@@ -71,6 +71,7 @@ export default async function DraftWorkspace({ params }: { params: Promise<{ id:
             <DraftStatusBadge status={draft.status} />
             <ScoreBadge score={draft.quality_score} threshold={threshold} label="QA" />
             <Badge>{POST_FORMATS.find((f) => f.value === draft.format)?.label ?? draft.format}</Badge>
+            {draft.generation_meta?.missing_voice_data === true && <Badge tone="warn">Missing voice data</Badge>}
             <span>v{draft.version}</span>
             <span>· created {relativeTime(draft.created_at)}</span>
             {draft.topic_id && (
@@ -86,6 +87,17 @@ export default async function DraftWorkspace({ params }: { params: Promise<{ id:
         <div className="mb-6">
           <Notice tone="warn" title="Held back by editorial QA">
             {evaluation.gate_failures.map((g) => QA_GATE_LABELS[g] ?? g).join(" · ")}
+          </Notice>
+        </div>
+      )}
+      {draft.generation_meta?.missing_voice_data === true && (
+        <div className="mb-6">
+          <Notice tone="warn" title="Generated without complete voice data">
+            This draft was written with {draft.generation_meta?.had_personal_context ? "personal context set" : "empty personal context"} and{" "}
+            {String(draft.generation_meta?.reference_sample_count ?? 0)}/5 recommended writing samples.{" "}
+            <Link href="/profile" className="font-medium underline">
+              Update Writing Profile →
+            </Link>
           </Notice>
         </div>
       )}

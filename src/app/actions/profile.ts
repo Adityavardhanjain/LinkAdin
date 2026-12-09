@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { userPipelineCtx } from "@/lib/auth";
+import { parseBulkPastPosts } from "@/lib/sample-import";
 import type { LearnedRule, StyleProfile, SuggestedAvoidPhrase } from "@/lib/types";
 import { act, list, num, str, type ActionResult } from "@/server/action-util";
 import { loadStyle } from "@/server/pipeline/context";
@@ -20,7 +21,7 @@ export async function updateStyleAction(_: ActionResult | null, fd: FormData): P
       avoid_patterns: str(fd, "avoid_patterns").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 30),
       preferred_formats: fd.getAll("preferred_formats").map(String).filter((f) => FORMATS.includes(f)) as StyleProfile["preferred_formats"],
       personal_context: str(fd, "personal_context").slice(0, 5000),
-      max_length: Math.min(3000, Math.max(300, num(fd, "max_length", 1800))),
+      max_length: Math.min(3000, Math.max(300, num(fd, "max_length", 900))),
       emoji_policy: (["none", "none_or_one", "sparing"].includes(emoji) ? emoji : "none_or_one") as StyleProfile["emoji_policy"],
     };
     const { error } = await ctx.db.from("style_profiles").update(update).eq("user_id", ctx.userId);
@@ -50,6 +51,43 @@ export async function addSampleAction(_: ActionResult | null, fd: FormData): Pro
     if (error) throw new Error(error.message);
     return `Added ${parts.length} sample${parts.length > 1 ? "s" : ""}.`;
   }, ["/profile"]);
+}
+
+export async function bulkImportSamplesAction(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  return act(async () => {
+    const ctx = await userPipelineCtx();
+    const raw = String(fd.get("content") ?? "");
+    const parsed = parseBulkPastPosts(raw, 40);
+    if (!parsed.length) {
+      throw new Error("No posts of 40+ characters found. Separate multiple posts with --- on its own line (or two blank lines).");
+    }
+    const pillar = str(fd, "pillar_id") || null;
+    const { data: existing } = await ctx.db
+      .from("writing_samples")
+      .select("content")
+      .eq("user_id", ctx.userId)
+      .limit(500);
+    const existingKeys = new Set(
+      ((existing ?? []) as { content: string }[]).map((s) => s.content.replace(/\s+/g, " ").trim().toLowerCase()),
+    );
+    const fresh = parsed.filter((p) => !existingKeys.has(p.content.replace(/\s+/g, " ").trim().toLowerCase()));
+    if (!fresh.length) {
+      return `All ${parsed.length} pasted post${parsed.length === 1 ? "" : "s"} already exist in your writing samples.`;
+    }
+    const { error } = await ctx.db.from("writing_samples").insert(
+      fresh.map((p) => ({
+        user_id: ctx.userId,
+        title: p.title,
+        content: p.content,
+        kind: "linkedin_post" as const,
+        pillar_id: pillar,
+        use_as_reference: true,
+      })),
+    );
+    if (error) throw new Error(error.message);
+    const skipped = parsed.length - fresh.length;
+    return `Imported ${fresh.length} past post${fresh.length === 1 ? "" : "s"}${skipped > 0 ? ` (${skipped} duplicate${skipped === 1 ? "" : "s"} skipped)` : ""}.`;
+  }, ["/profile", "/editorial"]);
 }
 
 export async function sampleOpAction(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
