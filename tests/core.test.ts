@@ -96,22 +96,34 @@ describe("extractPage", () => {
 });
 
 describe("writing helpers", () => {
-  it("sanitizes markdown, inline hashtags, markdown links, and em dashes", () => {
-    expect(sanitizePostBody("## Title\n**Bold** and [link](https://x.com) #Tag — really\n\n\n\nEnd")).toBe("Title\nBold and link Tag, really\n\nEnd");
+  it("sanitizes markdown, inline hashtags, spelled-out percentages, markdown links, and em dashes", () => {
+    expect(sanitizePostBody("## Title\n**Bold** cut costs by sixty-six percent and 65.4 percent [link](https://x.com) #Tag — really\n\n\n\nEnd")).toBe(
+      "Title\nBold cut costs by 66% and 65.4% link Tag, really\n\nEnd",
+    );
   });
 
-  it("appends only provided source links", () => {
-    expect(appendSources("Body", [{ url: "https://a.example", title: "A" }])).toBe("Body\n\nSource: https://a.example");
-    expect(appendSources("Body", [{ url: "https://a.example", title: "A" }, { url: "https://b.example", title: "B" }])).toBe("Body\n\nSources:\n→ https://a.example\n→ https://b.example");
+  it("appends clean URL-free native source attribution to avoid LinkedIn outbound-link penalty", () => {
+    const one = appendSources("Body", [{ url: "https://github.blog/ai/copilot-fusion", title: "Copilot Fusion Latency | GitHub Blog" }]);
+    expect(one).toBe("Body\n\nSource: GitHub Engineering (Copilot Fusion Latency)");
+    expect(one).not.toMatch(/https?:\/\//);
+
+    const two = appendSources("Body", [
+      { url: "https://blog.cloudflare.com/workers-kv", title: "Cutting KV tail latency by 72%" },
+      { url: "https://openai.com/news/o3", title: "Reasoning cost breakdown" },
+    ]);
+    expect(two).toBe("Body\n\nSources:\n• Cloudflare Engineering (Cutting KV tail latency by 72%)\n• OpenAI (Reasoning cost breakdown)");
+    expect(two).not.toMatch(/https?:\/\//);
     expect(appendSources("Body", [])).toBe("Body");
   });
 
-  it("writer prompt carries the hard anti-fabrication rules, avoid list and learned rules", () => {
+  it("writer prompt carries v2.0 anti-fabrication rules, digit enforcement, visual_card schema, avoid list and learned rules", () => {
     const style = { ...DEFAULT_STYLE, user_id: "u", personal_context: "", learned_rules: [{ rule: "Cut throat-clearing openers", evidence_count: 3, created_at: "", active: true }, { rule: "Disabled rule", evidence_count: 2, created_at: "", active: false }], suggested_avoid_phrases: [], version: 1 } as StyleProfile;
     const p = buildWriterSystemPrompt(style);
-    expect(p).toMatch(/NO FABRICATED EXPERIENCE/);
+    expect(p).toMatch(/NO FABRICATED PERSONAL EXPERIENCE/);
     expect(p).toMatch(/\[VERIFIED\]/);
+    expect(p).toMatch(/visual_card/);
     expect(p).toContain("game-changer");
+    expect(p).toContain("flipped the script");
     expect(p).toContain("Cut throat-clearing openers");
     expect(p).not.toContain("Disabled rule");
   });

@@ -83,8 +83,8 @@ export function DraftEditor({
               </div>
               <PreviewText text={final} mentions={mentionNames} />
               <div className="mt-3 overflow-hidden rounded-md border border-line bg-stone-50">
-                {/* eslint-disable-next-line @next/next/no-img-element -- source image or generated fallback card */}
-                <img src={imageUrl || `/api/og/draft/${draftId}`} alt={imageAlt ?? "Post image"} className="max-h-80 w-full object-contain" />
+                {/* eslint-disable-next-line @next/next/no-img-element -- custom image or bespoke 1080x1350 4:5 infographic */}
+                <img src={imageUrl || `/api/og/draft/${draftId}`} alt={imageAlt ?? "Post infographic"} className="max-h-[480px] w-full object-contain" />
               </div>
             </div>
           </div>

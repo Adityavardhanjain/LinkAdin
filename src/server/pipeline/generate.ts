@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AccountRegistryEntry, ContentPillar, Draft, PostFormat, ResearchDossier, Topic, WritingSample } from "@/lib/types";
 import { POST_FORMATS } from "@/lib/types";
 import { startOfDayInTz } from "@/lib/dates";
+import type { VisualCardSpec } from "@/server/services/publishing/card-image";
 import { findMentionCandidates, sanitizeHashtags, validateMentions, type MentionCandidate } from "@/server/services/hashtags-mentions";
 import { appendSources, buildWriterSystemPrompt, buildWriterUserPrompt, sanitizePostBody } from "@/server/services/writing/prompts";
 import { selectForDrafting } from "@/server/services/scoring";
@@ -10,6 +11,52 @@ import { loadPreferences, loadStyle, maybe, must, RunLogger, type PipelineCtx } 
 import { buildDossier } from "./dossier";
 import { approveDraft } from "./editorial";
 import { evaluateDraft } from "./evaluate";
+
+const visualCardSchema = z
+  .object({
+    layout: z.enum(["comparison", "stats", "flow", "cheat_sheet"]).catch("cheat_sheet"),
+    eyebrow: z.string().max(120).default(""),
+    headline: z.string().max(240).default(""),
+    subheadline: z.string().max(320).default(""),
+    hero_stat: z
+      .object({
+        value: z.string().max(60),
+        label: z.string().max(240),
+      })
+      .nullable()
+      .optional()
+      .catch(null),
+    old_way: z
+      .object({
+        title: z.string().max(140),
+        points: z.array(z.string().max(240)).max(5).default([]),
+      })
+      .nullable()
+      .optional()
+      .catch(null),
+    new_way: z
+      .object({
+        title: z.string().max(140),
+        points: z.array(z.string().max(240)).max(5).default([]),
+      })
+      .nullable()
+      .optional()
+      .catch(null),
+    items: z
+      .array(
+        z.object({
+          badge: z.string().max(40).default(""),
+          title: z.string().max(180).default(""),
+          detail: z.string().max(320).default(""),
+        }),
+      )
+      .max(5)
+      .default([]),
+    footer_takeaway: z.string().max(240).default(""),
+  })
+  .nullable()
+  .optional()
+  .catch(null);
 
 const writerSchema = z.object({
   title: z.string().max(300).default(""),
@@ -19,7 +66,39 @@ const writerSchema = z.object({
   claims: z.array(z.object({ claim: z.string().max(800), source_id: z.string().nullable().optional() })).max(40).default([]),
   hashtags: z.array(z.object({ tag: z.string().max(60), reason: z.string().max(400).default("") })).max(8).default([]),
   mentions: z.array(z.object({ ref: z.string(), reason: z.string().max(400).default("") })).max(6).default([]),
+  visual_card: visualCardSchema,
 });
+
+function cleanCardText(s: string): string {
+  return s.replace(/\s*[—–]\s*/g, " - ").replace(/\s+/g, " ").trim();
+}
+
+function sanitizeVisualCard(card: z.infer<typeof visualCardSchema>): VisualCardSpec | null {
+  if (!card || (!card.headline.trim() && card.items.length === 0)) return null;
+  return {
+    layout: card.layout,
+    eyebrow: cleanCardText(card.eyebrow),
+    headline: cleanCardText(card.headline),
+    subheadline: cleanCardText(card.subheadline),
+    hero_stat: card.hero_stat?.value
+      ? { value: cleanCardText(card.hero_stat.value), label: cleanCardText(card.hero_stat.label) }
+      : null,
+    old_way: card.old_way?.points?.length
+      ? { title: cleanCardText(card.old_way.title), points: card.old_way.points.map(cleanCardText).filter(Boolean) }
+      : null,
+    new_way: card.new_way?.points?.length
+      ? { title: cleanCardText(card.new_way.title), points: card.new_way.points.map(cleanCardText).filter(Boolean) }
+      : null,
+    items: card.items
+      .map((it, idx) => ({
+        badge: cleanCardText(it.badge) || `0${idx + 1}`,
+        title: cleanCardText(it.title),
+        detail: cleanCardText(it.detail),
+      }))
+      .filter((it) => it.title || it.detail),
+    footer_takeaway: cleanCardText(card.footer_takeaway),
+  };
+}
 
 export interface GenerateOptions {
   format?: PostFormat;
@@ -133,7 +212,7 @@ export async function generateDraft(ctx: PipelineCtx, topicId: string, opts: Gen
         recentOpenings: inputs.recentOpenings,
         revision,
       });
-      return ctx.llm().completeJson({ system, messages: [{ role: "user", content: user }], temperature: 0.7, maxTokens: 3000, purpose: "writer" }, writerSchema);
+      return ctx.llm().completeJson({ system, messages: [{ role: "user", content: user }], temperature: 0.65, maxTokens: 4200, purpose: "writer" }, writerSchema);
     };
 
     const { data: out, model } = await write(
@@ -184,17 +263,21 @@ async function persistDraft(
   const body = sanitizePostBody(p.out.post);
   const content = appendSources(body, links);
   const format = POST_FORMATS.some((f) => f.value === p.out.format) ? p.out.format : p.format;
+  const visualCard = sanitizeVisualCard(p.out.visual_card);
   const meta = {
     model: p.model,
     requested_format: p.format,
     manual_request: p.manual,
     topic_score: p.topic.total_score,
     topic_eligible: p.topic.eligible,
+    visual_card: visualCard,
   };
 
-  const imgSource = fetched.find((s) => s.image_url);
-  const imageUrl = p.existing?.image_url ?? imgSource?.image_url ?? null;
-  const imageAlt = p.existing?.image_alt ?? imgSource?.image_alt ?? (imageUrl ? p.topic.title.slice(0, 120) : null);
+  // v2.0: Default to the bespoke 1080x1350 (4:5 portrait) structured infographic
+  // instead of low-signal scraped og:image banners or tiny academic figures.
+  // Only preserve image_url when explicitly set on an existing draft by the user.
+  const imageUrl = p.existing?.image_url ?? null;
+  const imageAlt = p.existing?.image_alt ?? (p.out.title || p.topic.title).slice(0, 120);
 
   let draftId: string;
   let version: number;

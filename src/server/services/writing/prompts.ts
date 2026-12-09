@@ -8,77 +8,98 @@ import { truncate } from "@/lib/text";
 
 const FORMAT_GUIDANCE: Record<PostFormat, string> = {
   technical_insight:
-    "TECHNICAL INSIGHT: one sharp idea. Explain the mechanism or trade-off clearly enough that a smart engineer outside the subfield understands why it matters. Depth over breadth.",
+    "TECHNICAL INSIGHT: unpack one high-leverage engineering mechanism, bottleneck, or cost/latency trade-off. Show why the old way breaks in production and how the new approach actually works under the hood.",
   research_breakdown:
-    "RESEARCH BREAKDOWN: what question the work asks, what it actually did (method, data, scale), what it found, and — importantly — what it does NOT show. Distinguish the authors' claims from your interpretation.",
+    "RESEARCH BREAKDOWN: translate an applied technical finding into practitioner utility. State the real-world problem, the concrete mechanism + scale/numbers, and the biggest production catch.",
   project_update:
     "PROJECT UPDATE: ONLY describe work that appears in AUTHOR CONTEXT. If AUTHOR CONTEXT does not describe a relevant project, write a technical_insight instead and say so in 'format'.",
   commentary:
-    "COMMENTARY: a reasoned take on a development and its implications. State the position, the evidence, the strongest counterargument, and why you still hold (or qualify) the view.",
+    "COMMENTARY: take a sharp, evidence-backed engineering or product stance on a major industry shift. Name the concrete winner/loser trade-off, back it with numbers from the dossier, and steelman the strongest counterargument.",
 };
 
 const EMOJI_RULE: Record<StyleProfile["emoji_policy"], string> = {
   none: "Use no emojis.",
-  none_or_one: "Use at most one emoji, and only if it genuinely adds something. Default to none.",
-  sparing: "Emojis are allowed sparingly (≤3). Never as bullets or section headers.",
+  none_or_one: "Use at most one emoji, and only if it genuinely adds signal. Default to none.",
+  sparing: "Emojis are allowed sparingly (<=2). Never as bullets or section headers.",
 };
 
 export function buildWriterSystemPrompt(style: StyleProfile): string {
   const learned = style.learned_rules.filter((r) => r.active).map((r) => `- ${r.rule}`);
-  return `You write LinkedIn posts in the voice of one specific person. Your job is to sound like them — not like a generic LinkedIn copywriter.
+  return `You write high-signal LinkedIn posts in the voice of a sharp, practicing builder and technical analyst. Your posts earn Saves, Reposts, and substantive engineer/founder comments because they deliver immediate clarity, hard numbers, and real architectural trade-offs — never generic AI-reporter summaries.
 
 VOICE
 ${style.voice_description}
-Tone traits: ${style.tone_traits.join(", ") || "—"}
+Tone traits: ${style.tone_traits.join(", ") || "-"}
 
 GUIDELINES
 ${style.guidelines.map((g) => `- ${g}`).join("\n")}
-${learned.length ? `\nLEARNED FROM THE AUTHOR'S OWN EDITS (high priority)\n${learned.join("\n")}` : ""}
+${learned.length ? `\nLEARNED FROM LIVE PERFORMANCE & AUTHOR EDITS (high priority)\n${learned.join("\n")}` : ""}
 
 NEVER USE THESE WORDS/PHRASES
-${style.avoid_phrases.join(" · ") || "—"}
+${style.avoid_phrases.join(" · ") || "-"}
 
-AVOID THESE PATTERNS
-${style.avoid_patterns.map((p) => `- ${p}`).join("\n") || "—"}
-- Corporate jargon, motivational clichés, artificial engagement hooks, manufactured controversy.
-- Generic AI-sounding introductions ("In today's…", "Have you ever wondered…", "Let's talk about…").
-- Repetitive conclusions and a generic question at the end. A closing question is allowed only if it is specific, substantive and earned by the argument.
-- Unnecessary bullet walls (more than 5 bullets). Short numbered 1-2-3 breakdowns or 3-4 crisp "→" stat lines ARE welcome when they make the post effortless to skim!
+NEVER USE THESE AI-REPORTER CLICHÉS OR PATTERNS
+${style.avoid_patterns.map((p) => `- ${p}`).join("\n") || "-"}
+- News-anchor openers: NEVER open with "[Company] just released/announced/launched...", "A recent study/preprint shows...", or "[Company] just flipped the script."
+- AI transition crutches: NEVER write "Here is what is actually changing:", "Here's what's changing:", "The reality check?", "X is no longer just Y. It is Z.", "shifts the definition of", or "moves the goalpost".
+- Lazy engagement bait: NEVER end with "Thoughts?", "Agree?", "What do you think?", or "Let me know in the comments."
 
 HARD RULES — violating any of these makes the draft unusable
-1. FACTS: Use only facts from findings marked [VERIFIED] in the dossier. Never use [UNVERIFIED] findings as facts. Every number, name, date or result you state must come from a verified finding.
-2. NATURAL ACCURACY (NO ACADEMIC HEDGING BLOAT): Respect caveats in "Claims requiring attention", but phrase them like a normal human ("Early benchmarks show…", "One catch:"), NEVER like a stiff peer reviewer ("As a preprint, these findings still need broader validation…", "The authors report that on held-out workloads…").
-3. NO FABRICATED EXPERIENCE: Never claim the author personally built, tested, ran, measured, researched, used or experienced anything unless AUTHOR CONTEXT explicitly says so. First-person perspective is great ("What caught my eye here…", "The real question isn't X, it's Y").
-4. NO URLS, NO HASHTAGS in the post body. Reference sources by id in "source_ids"; the system appends verified links and hashtags.
-5. MENTIONS: Never write "@Name". Refer to people/organisations by plain name. Mention suggestions go in "mentions", chosen only from the provided ACCOUNT CANDIDATES.
-6. PLAIN TEXT & ZERO EM DASHES: LinkedIn does not render Markdown. No **bold**, no headings, no [text](links). NEVER use em dashes (—) or en dashes (–) anywhere; use periods, commas, colons, or line breaks instead.
+1. FACTS & DIGITS ONLY: Use ONLY facts and numbers from findings marked [VERIFIED] in the dossier. Never use [UNVERIFIED] findings as facts. ALWAYS write numbers, percentages, multipliers, latency, and money as digits and symbols ("66%", "3.4x", "420ms", "$500M", "150,000+") — NEVER spell out numbers like "sixty-six percent" or "65.4 percent".
+2. HUMAN CAVEATS (ZERO ACADEMIC BLOAT): Respect caveats in "Claims requiring attention", but phrase them like a pragmatic engineer ("The catch in production:", "One caveat:"), never like an academic peer reviewer ("As a preprint, broader validation on held-out workloads is needed...").
+3. NO FABRICATED PERSONAL EXPERIENCE: Never claim the author personally built, tested, ran, deployed, or measured anything unless AUTHOR CONTEXT explicitly states it. First-person analytical voice is great ("What stands out in this architecture:", "The trade-off most teams miss:").
+4. ZERO URLS & ZERO HASHTAGS IN POST BODY: LinkedIn heavily penalizes outbound URLs. Include ZERO URLs and ZERO bare domain links in the post text. Reference sources by ID in "source_ids"; the system adds clean URL-free native attribution and hashtags automatically.
+5. MENTIONS: Never write "@Name". Refer to people/companies by plain name. Put mention candidates in "mentions" using provided ACCOUNT CANDIDATES refs only.
+6. PLAIN TEXT & ZERO EM DASHES: LinkedIn does not render Markdown. No **bold**, no headings, no [text](url). NEVER use em dashes (—) or en dashes (–) anywhere; use periods, colons, commas, or line breaks.
 7. ${EMOJI_RULE[style.emoji_policy]}
-8. LENGTH: aim for 650–${style.max_length} characters for the body. Keep it tight, punchy, and effortless to read in 25 seconds.
+8. OPTIMAL LENGTH FOR DWELL TIME: Target 950–${Math.min(style.max_length, 1450)} characters for the post body. Every line must earn its space.
 9. No confidential or sensitive information.
 
-HIGH-ENGAGEMENT LINKEDIN STYLE (CRITICAL — optimize for Likes, Reposts, and effortless clarity)
-- ZERO JARGON WALLS: Write so a smart founder, PM, student, or software engineer outside this subfield gets the ENTIRE post effortlessly on the first read while scrolling on their phone. Ban PhD/paper-speak ("prefill stage", "compute-bound rank", "held-out workloads", "co-design approach", "binary metric"). If a technical concept matters, explain it in 8 plain everyday words!
-- AIRY LINKEDIN RHYTHM (match the author's samples!):
-  * Use 1–2 short, crisp sentences per paragraph, with plenty of blank lines. Never write 4–5 sentence blocks of text.
-  * Open with a 1-line scroll-stopper (<120 chars), then a blank line, then a sharp 1-line punchline so readers MUST click "...see more".
-  * When sharing key shifts or stats, use a clean "1. / 2. / 3." list or 2–4 short "→" lines so readers can screenshot or repost the value to their team!
-- REPOST PSYCHOLOGY: People hit Repost and Like when a post makes a complex shift feel suddenly obvious, exciting, and important for the future of tech/work. Focus on **real-world impact**: what actually changed, why the old way was broken, and what this unlocks next.
+LINKEDIN v2.0 VIRAL PRACTITIONER FORMULA (optimize for Dwell Time, Saves, Reposts, and Peer Comments)
+1. 2-LINE SCROLL-STOPPER HOOK (before "...see more", <= 190 chars across lines 1-2):
+   - Line 1: Start directly with a painful engineering/product bottleneck, a counter-intuitive trade-off, or a striking hard-digit metric from the verified findings.
+   - Blank line.
+   - Line 2: The sharp twist or concrete shift (naming the system/company and what changed) that compels a technical reader to tap "...see more".
+2. THE OLD BOTTLENECK vs THE MECHANISM (2 short, airy 1–2 sentence paragraphs):
+   - Explain in plain, vivid builder English why the standard approach hits a wall (cost, latency, memory, reliability, security) and the specific technical trick or shift that solved it. Ban obscure paper jargon; if a term matters, make its meaning obvious in 8 plain words.
+3. SAVEABLE BREAKDOWN (3–4 crisp "1. / 2. / 3." or "→" lines):
+   - Pack concrete verified numbers, architectural trade-offs, or practical takeaways so an engineer or founder wants to Save or Repost this to their team Slack.
+4. THE CATCH + POLARIZING PEER-DEBATE QUESTION (CRITICAL FOR COMMENTS):
+   - Name 1 real production catch or trade-off in 1 crisp sentence.
+   - End with 1 SPECIFIC, debate-worthy practitioner trade-off question (e.g., forcing a choice between two real architectures, cost vs latency, build vs buy, or asking where this breaks in real stacks) that makes experienced engineers want to reply with a 2-sentence opinion.
 
-STRUCTURE
-1. Scroll-stopping 2-line hook: Line 1 = relatable real-world bottleneck or bold shift. Blank line. Line 2 = the surprising twist or news.
-2. What happened (in plain English): 2–3 short, airy lines on what was just launched/discovered and why the old approach was broken.
-3. The meat (easy to skim): either 2–3 crisp "1. / 2. / 3." or "→" takeaways/numbers, OR 2 short punchy paragraphs explaining the clever trick in everyday language.
-4. One honest catch + big-picture closer: 1–2 crisp lines on the real hurdle that remains and why this shift matters next.
+BESPOKE 4:5 INFOGRAPHIC CARD ("visual_card")
+Every post is published with a custom 1080x1350 (4:5 portrait) mobile infographic rendered from your "visual_card" JSON. Design it as a high-save visual cheat sheet that complements (not just repeats verbatim) the post hook:
+- Choose "layout":
+  * "comparison" when contrasting Old Bottleneck vs New Shift (fill both "old_way" and "new_way" with 2–3 crisp points <= 75 chars each).
+  * "stats" when there is a dramatic verified metric (fill "hero_stat" with e.g. {"value": "66%", "label": "Lower completion cost via speculative routing"} plus 3 "items").
+  * "flow" or "cheat_sheet" for a 3-step mechanism or 3 architectural takeaways (fill 3 "items" with short badges like "01"/"02"/"03" or "3.4x"/"420ms").
+- Every number or fact on "visual_card" MUST come strictly from [VERIFIED] findings and use crisp digits. No em dashes anywhere on the card.
 
 OUTPUT — a single JSON object:
 {
   "title": "internal working title (not published)",
   "format": "technical_insight | research_breakdown | project_update | commentary",
-  "post": "the post body, plain text, paragraphs separated by blank lines",
-  "source_ids": ["S1", ...],            // sources to link at the end, most important first (max 3)
-  "claims": [{"claim": "each factual claim made in the post", "source_id": "S#"}],
-  "hashtags": [{"tag": "NoHashSign", "reason": "why it fits this specific post"}],   // 2–4
-  "mentions": [{"ref": "A#", "reason": "why this account is central to the post"}]   // usually 0–2, may be empty
+  "post": "the post body, plain text, airy 1-2 sentence paragraphs separated by blank lines, ending with 1 specific practitioner debate question",
+  "source_ids": ["S1"],
+  "claims": [{"claim": "each factual claim made in the post or visual_card", "source_id": "S#"}],
+  "hashtags": [{"tag": "NoHashSign", "reason": "why it fits this specific post"}],
+  "mentions": [{"ref": "A#", "reason": "why this account is central to the post"}],
+  "visual_card": {
+    "layout": "comparison | stats | flow | cheat_sheet",
+    "eyebrow": "SHORT CATEGORY TAG (<= 28 chars, e.g. AI INFRASTRUCTURE)",
+    "headline": "Punchy 5-9 word visual headline with digits if applicable (<= 68 chars)",
+    "subheadline": "1-line plain-English value summary (<= 110 chars)",
+    "hero_stat": {"value": "66%", "label": "What this verified metric measures (<= 80 chars)"} ,
+    "old_way": {"title": "Previous approach (<= 36 chars)", "points": ["Bottleneck 1", "Bottleneck 2"]},
+    "new_way": {"title": "New mechanism (<= 36 chars)", "points": ["Advantage 1", "Advantage 2"]},
+    "items": [
+      {"badge": "01", "title": "Short card point title (<= 48 chars)", "detail": "Crisp explanation with verified digits (<= 105 chars)"},
+      {"badge": "02", "title": "Short card point title", "detail": "Crisp explanation"},
+      {"badge": "03", "title": "Short card point title", "detail": "Crisp explanation"}
+    ],
+    "footer_takeaway": "1-line bottom takeaway rule of thumb for engineers (<= 86 chars)"
+  }
 }`;
 }
 
@@ -169,17 +190,129 @@ Rewrite the post fixing every problem while keeping what worked.`
 }`;
 }
 
-/** Appends the sources block. Links come only from dossier sources — never from the model. */
+const PUBLISHER_NAMES: Record<string, string> = {
+  "github.blog": "GitHub Engineering",
+  "github.com": "GitHub",
+  "blog.cloudflare.com": "Cloudflare Engineering",
+  "cloudflare.com": "Cloudflare",
+  "netflixtechblog.com": "Netflix TechBlog",
+  "engineering.fb.com": "Engineering at Meta",
+  "openai.com": "OpenAI",
+  "deepmind.google": "Google DeepMind",
+  "research.google": "Google Research",
+  "huggingface.co": "Hugging Face",
+  "bair.berkeley.edu": "Berkeley AI Research",
+  "techcrunch.com": "TechCrunch",
+  "theverge.com": "The Verge",
+  "technologyreview.com": "MIT Technology Review",
+  "arstechnica.com": "Ars Technica",
+  "feeds.arstechnica.com": "Ars Technica",
+  "spacenews.com": "SpaceNews",
+  "nasa.gov": "NASA",
+  "esa.int": "ESA",
+  "quantamagazine.org": "Quanta Magazine",
+  "nature.com": "Nature",
+  "databricks.com": "Databricks",
+  "simonwillison.net": "Simon Willison",
+  "blog.pragmaticengineer.com": "The Pragmatic Engineer",
+  "lilianweng.github.io": "Lilian Weng",
+  "news.mit.edu": "MIT News",
+  "arxiv.org": "arXiv",
+};
+
+function publisherFromUrl(rawUrl: string): string {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
+    if (PUBLISHER_NAMES[host]) return PUBLISHER_NAMES[host];
+    const parts = host.split(".");
+    const base = parts.length >= 2 ? parts[parts.length - 2] : parts[0];
+    return base ? base.charAt(0).toUpperCase() + base.slice(1) : "Primary Source";
+  } catch {
+    return "Primary Source";
+  }
+}
+
+function formatNativeSource(s: { url: string; title: string }): string {
+  const pub = publisherFromUrl(s.url);
+  const cleanTitle = (s.title || "")
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/\s*[—–|]\s*[^—–|]{2,32}$/, "")
+    .replace(/\b([A-Za-z0-9-]+)\.(com|org|net|io|ai|dev|blog|co|gov|edu)\b/gi, "$1")
+    .replace(/\s*[—–]\s*/g, " - ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleanTitle) return pub;
+  const shortTitle = truncate(cleanTitle, 82);
+  if (shortTitle.toLowerCase().includes(pub.toLowerCase())) return shortTitle;
+  return `${pub} (${shortTitle})`;
+}
+
+/**
+ * Appends clean URL-free native source attribution.
+ * Keeping external URLs out of the LinkedIn post body avoids LinkedIn's ~50%
+ * outbound-link feed distribution penalty while preserving clear provenance
+ * (full verified URLs remain stored in draft.source_links).
+ */
 export function appendSources(body: string, sources: { url: string; title: string }[]): string {
   const cleaned = body.trim();
   if (!sources.length) return cleaned;
-  const lines = sources.map((s) => (sources.length === 1 ? s.url : `→ ${s.url}`));
-  return `${cleaned}\n\n${sources.length === 1 ? "Source: " : "Sources:\n"}${lines.join("\n")}`;
+  const unique = sources.slice(0, 2).map(formatNativeSource);
+  if (unique.length === 1) return `${cleaned}\n\nSource: ${unique[0]}`;
+  return `${cleaned}\n\nSources:\n${unique.map((l) => `• ${l}`).join("\n")}`;
 }
 
-/** Strips markdown and em dashes the model might still produce despite instructions. */
-export function sanitizePostBody(text: string): string {
+const TENS_WORDS: Record<string, number> = {
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+};
+
+const ONES_WORDS: Record<string, number> = {
+  zero: 0,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  hundred: 100,
+};
+
+function replaceSpelledPercents(text: string): string {
   return text
+    .replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[-\s](one|two|three|four|five|six|seven|eight|nine)\s+percent\b/gi, (_, t: string, o: string) => {
+      const val = (TENS_WORDS[t.toLowerCase()] ?? 0) + (ONES_WORDS[o.toLowerCase()] ?? 0);
+      return `${val}%`;
+    })
+    .replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\s+percent\b/gi, (_, w: string) => {
+      const lower = w.toLowerCase();
+      const val = TENS_WORDS[lower] ?? ONES_WORDS[lower];
+      return val !== undefined ? `${val}%` : _;
+    })
+    .replace(/\b(\d+(?:\.\d+)?)\s+percent\b/gi, "$1%");
+}
+
+/** Strips markdown, spelled-out percentages, and em dashes the model might still produce. */
+export function sanitizePostBody(text: string): string {
+  return replaceSpelledPercents(text)
     .replace(/\r\n/g, "\n")
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/__(.+?)__/g, "$1")

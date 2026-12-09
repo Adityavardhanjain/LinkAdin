@@ -26,12 +26,16 @@ describe("runRuleChecks", () => {
     expect(f.filter((x) => x.severity === "warn")).toEqual([]);
   });
 
-  it("flags avoided phrases, generic openers and generic closing questions", () => {
-    const post = `In today's fast-paced world, this paper is a game-changer for inference.\n\n${GOOD_POST.split("\n\n").slice(1, 3).join("\n\n")}\n\nWhat do you think?`;
+  it("flags avoided phrases, generic openers, spelled-out percentages and generic closing questions, while allowing specific debate questions", () => {
+    const post = `GitHub just flipped the script and cut costs by sixty-six percent.\n\n${GOOD_POST.split("\n\n").slice(1, 3).join("\n\n")}\n\nWhat do you think?`;
     const rules = runRuleChecks(post, ctx).map((f) => f.rule);
     expect(rules).toContain("avoid_phrase");
     expect(rules).toContain("generic_opening");
+    expect(rules).toContain("spelled_percent");
     expect(rules).toContain("generic_closing");
+
+    const specificCloser = `${GOOD_POST.split("\n\n").slice(0, 3).join("\n\n")}\n\nWould you trade 1.2% arithmetic accuracy for a 4x KV-cache memory cut on your production retrieval cluster?`;
+    expect(runRuleChecks(specificCloser, ctx).map((f) => f.rule)).not.toContain("generic_closing");
   });
 
   it("blocks fabricated first-person experience when no personal context exists", () => {

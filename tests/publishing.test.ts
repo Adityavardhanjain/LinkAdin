@@ -4,6 +4,7 @@ import { composeFinalPost, escapeLittleText, toLittleText } from "@/server/servi
 import { computeVisitorHash, isBotUserAgent, recordClickInStats, rewriteLinksForTracking } from "@/server/services/publishing/click-tracker";
 import { buildAuthorizationUrl, buildPostPayload, createPost, getPostMetric, type FetchLike } from "@/server/services/publishing/linkedin-client";
 import { checkPublishable, MAX_ATTEMPTS, publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo } from "@/server/services/publishing/publisher";
+import { renderEditorialCardPng } from "@/server/services/publishing/card-image";
 import { nextOptimalSlot } from "@/server/services/publishing/schedule-slot";
 import { utcToLocalInput } from "@/lib/dates";
 
@@ -369,5 +370,38 @@ describe("first-party click tracker", () => {
     expect(rewritten).not.toContain("https://arxiv.org/abs/2612.00001");
     // Leaves localhost untouched
     expect(rewriteLinksForTracking(raw, "http://localhost:3000", "d1-uuid", ["https://arxiv.org/abs/2612.00001"])).toBe(raw);
+  });
+});
+
+describe("4:5 portrait infographic renderer (1080x1350)", () => {
+  it("renders a valid 1080x1350 PNG buffer for structured comparison and stats cards", async () => {
+    const buf = await renderEditorialCardPng({
+      pillar: "AI and Machine Learning",
+      title: "Speculative Routing Cuts Inference Cost by 66%",
+      takeaway: "Routing easy tokens to a 3B draft model cuts p99 latency.",
+      sourceName: "GitHub Engineering",
+      spec: {
+        layout: "comparison",
+        eyebrow: "AI INFRASTRUCTURE",
+        headline: "Cutting Code Completion Cost by 66%",
+        subheadline: "Why single-model inference wastes GPU memory on boilerplate tokens",
+        hero_stat: { value: "66%", label: "Lower serving cost at identical acceptance rate" },
+        old_way: { title: "Monolithic Frontier Model", points: ["Every token hits a 70B+ dense model", "380ms p95 tail latency under burst load"] },
+        new_way: { title: "Speculative Tiered Routing", points: ["80% of boilerplate served by quantized 3B model", "140ms p95 latency with lossless fallback"] },
+        items: [],
+        footer_takeaway: "Route by token entropy before scaling GPU clusters",
+      },
+    });
+    const bytes = new Uint8Array(buf);
+    // PNG magic header: 89 50 4E 47
+    expect(bytes[0]).toBe(0x89);
+    expect(bytes[1]).toBe(0x50);
+    expect(bytes[2]).toBe(0x4e);
+    expect(bytes[3]).toBe(0x47);
+    // IHDR width (bytes 16..19) = 1080, height (bytes 20..23) = 1350
+    const view = new DataView(buf);
+    expect(view.getUint32(16, false)).toBe(1080);
+    expect(view.getUint32(20, false)).toBe(1350);
+    expect(bytes.byteLength).toBeGreaterThan(20_000);
   });
 });

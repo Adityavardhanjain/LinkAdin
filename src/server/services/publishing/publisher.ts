@@ -1,5 +1,6 @@
 import { contentHash } from "@/lib/crypto";
 import { findSimilarPublished } from "@/server/services/dedup";
+import type { VisualCardSpec } from "./card-image";
 import { composeFinalPost, toLittleText, type ComposeMention } from "./compose";
 import { rewriteLinksForTracking } from "./click-tracker";
 import type { CreatePostOutcome, PostMedia } from "./linkedin-client";
@@ -25,9 +26,11 @@ export interface PublishableDraft {
   topic_id: string | null;
   pillar_id: string | null;
   pillar_name?: string | null;
+  source_name?: string | null;
   source_domain?: string | null;
   source_urls?: string[];
   app_url?: string;
+  visual_card?: VisualCardSpec | null;
   format: string | null;
   hashtags: string[]; // accepted
   mentions: (ComposeMention & { verified: boolean })[]; // accepted

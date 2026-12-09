@@ -1,7 +1,7 @@
 import "server-only";
 import { env, getLinkedInConfig } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
-import { renderEditorialCardPng } from "@/server/services/publishing/card-image";
+import { renderEditorialCardPng, type VisualCardSpec } from "@/server/services/publishing/card-image";
 import { createPost, postUrlFromUrn, uploadImageBytes, uploadImageFromUrl } from "@/server/services/publishing/linkedin-client";
 import { publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo, type PublishResult } from "@/server/services/publishing/publisher";
 import { getValidAccessToken } from "@/server/services/publishing/tokens";
@@ -17,9 +17,8 @@ export async function loadPublishableDraft(userId: string, draftId: string): Pro
     admin.from("mention_suggestions").select("accepted, account:account_registry(name, entity_urn, urn_verified)").eq("draft_id", draftId).eq("accepted", true),
     d.pillar_id ? admin.from("content_pillars").select("name").eq("id", d.pillar_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
-  const sourceUrls = ((d.source_links as { url?: string }[] | null) ?? [])
-    .map((s) => s.url ?? "")
-    .filter(Boolean);
+  const rawLinks = (d.source_links as { url?: string; title?: string }[] | null) ?? [];
+  const sourceUrls = rawLinks.map((s) => s.url ?? "").filter(Boolean);
   const firstSourceUrl = sourceUrls[0] ?? null;
   let sourceDomain: string | null = null;
   if (firstSourceUrl) {
@@ -29,6 +28,7 @@ export async function loadPublishableDraft(userId: string, draftId: string): Pro
       sourceDomain = null;
     }
   }
+  const meta = (d.generation_meta as Record<string, unknown> | null) ?? {};
   return {
     id: d.id,
     title: d.title ?? "",
@@ -41,9 +41,11 @@ export async function loadPublishableDraft(userId: string, draftId: string): Pro
     topic_id: d.topic_id,
     pillar_id: d.pillar_id,
     pillar_name: (pillar?.name as string | undefined) ?? null,
+    source_name: rawLinks[0]?.title ?? null,
     source_domain: sourceDomain,
     source_urls: sourceUrls,
     app_url: env.appUrl(),
+    visual_card: (meta.visual_card as VisualCardSpec | undefined) ?? null,
     format: d.format,
     hashtags: (tags ?? []).map((t) => t.tag as string),
     mentions: (mentions ?? [])
@@ -115,16 +117,13 @@ export function linkedInGateway(userId: string): LinkedInGateway {
       uploadImageFromUrl({ accessToken, apiVersion: getLinkedInConfig().apiVersion, ownerUrn, imageUrl }),
     async uploadGeneratedCard(accessToken, ownerUrn, draft) {
       try {
-        const firstParagraph =
-          draft.content
-            .split(/\n\s*\n/)
-            .map((p) => p.trim())
-            .find((p) => p.length > 30 && !/^Sources?:/i.test(p)) ?? "";
         const bytes = await renderEditorialCardPng({
           pillar: draft.pillar_name,
           title: draft.title || "Technical Insight",
-          takeaway: firstParagraph,
+          takeaway: draft.content,
+          sourceName: draft.source_name,
           sourceDomain: draft.source_domain,
+          spec: draft.visual_card,
         });
         return uploadImageBytes({ accessToken, apiVersion: getLinkedInConfig().apiVersion, ownerUrn, bytes, contentType: "image/png" });
       } catch (e) {

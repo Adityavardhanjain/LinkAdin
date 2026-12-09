@@ -30,6 +30,8 @@ const GENERIC_OPENERS: RegExp[] = [
   /^(big|exciting|huge) news/i,
   /^i'?m (so )?(excited|thrilled|happy|proud) to/i,
   /^(here'?s|this is) (why|what|how) .{0,40}(matters|changes everything)/i,
+  /^a recent (preprint|study|paper|report)\b/i,
+  /\bflipped the script\b/i,
   /^\p{Extended_Pictographic}/u,
 ];
 
@@ -128,6 +130,14 @@ export function runRuleChecks(content: string, ctx: RuleContext): RuleFinding[] 
   // Em dashes (common AI tell)
   if (/[—–]/.test(body)) {
     findings.push({ rule: "em_dash", severity: "warn", message: "Contains an em/en dash — replace with a comma, period, colon, or parentheses." });
+  }
+
+  // Spelled-out percentages (common LLM tell vs real practitioner writing)
+  const spelledPct = body.match(
+    /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|\d+(?:\.\d+)?)([-\s](one|two|three|four|five|six|seven|eight|nine))?\s+percent\b/i,
+  );
+  if (spelledPct) {
+    findings.push({ rule: "spelled_percent", severity: "warn", message: "Write percentages with digits and % (e.g. 66%), not spelled-out words.", excerpt: spelledPct[0] });
   }
 
   // Fabricated experience

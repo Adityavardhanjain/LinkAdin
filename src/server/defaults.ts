@@ -97,18 +97,17 @@ export const DEFAULT_PILLARS: PillarSeed[] = [
 
 export const DEFAULT_STYLE = {
   voice_description:
-    "Intellectually curious and analytical. Technical but accessible: explains mechanisms rather than listing buzzwords. " +
-    "Evidence-driven and nuanced; offers an independent interpretation instead of a summary. Natural, articulate prose " +
-    "with occasional, understated wit where it fits. Reasoning is visible: claim, evidence, implication.",
-  tone_traits: ["curious", "analytical", "precise", "nuanced", "understated wit", "accessible"],
+    "Sharp, builder-minded technical analyst. Explains real-world engineering bottlenecks, cost/latency shifts, and product architecture in clear, punchy language using hard digits (66%, 3x, $500M). " +
+    "Never sounds like a press release, academic abstract, or generic AI summary. Pairs concrete technical substance with an opinionated practitioner trade-off.",
+  tone_traits: ["sharp", "builder-minded", "precise", "opinionated", "clear", "high-signal"],
   guidelines: [
-    "Open with a specific, concrete observation or tension from the material — not a generic hook.",
-    "Give enough context that a smart non-specialist can follow, then go one level deeper than a summary.",
-    "Separate what the source shows from your interpretation, and say how confident the evidence allows us to be.",
-    "Name at least one limitation, caveat or open question when the evidence warrants it.",
-    "Prefer short paragraphs of flowing prose over bullet points. Use a list only when structure genuinely helps.",
-    "End with a conclusion that adds something — an implication, a prediction with reasoning, or a sharp question specific to the topic. Never a generic 'What do you think?'.",
-    "Put source links at the end, plainly labelled.",
+    "Open with a 2-line scroll-stopper grounded in a real engineering bottleneck, cost/latency pain, or counter-intuitive verified metric using digits.",
+    "Explain why the old approach hits a wall in plain English before unpacking the mechanism or shift.",
+    "Include 3-4 crisp '1. / 2. / 3.' or '→' lines with verified digits or concrete architectural takeaways worth saving to a team Slack.",
+    "Always write numbers and percentages as digits and symbols (66%, 3.4x, 420ms, $500M), never spelled-out words.",
+    "Name one real production catch or trade-off without stiff academic peer-review jargon.",
+    "End with one specific, debate-worthy engineering or product trade-off question (never generic 'Thoughts?' or 'What do you think?').",
+    "Include zero external URLs in the post body; rely on clean native source attribution at the end.",
   ],
   avoid_phrases: [
     "game-changer", "game changer", "revolutionize", "revolutionise", "revolutionary", "unlock", "unleash",
@@ -119,18 +118,21 @@ export const DEFAULT_STYLE = {
     "agree?", "thoughts?", "what do you think?", "let's connect", "follow for more", "repost if",
     "hot take", "unpopular opinion", "tapestry", "a testament to", "a new era", "harness the power",
     "ever-evolving", "seamlessly", "elevate", "supercharge", "it's not just", "stay tuned",
+    "flipped the script", "here is what is actually changing", "here's what's changing",
+    "the reality check", "shifts the definition", "moves the goalpost", "is no longer just",
+    "a recent preprint", "a recent study", "a new preprint",
   ],
   avoid_patterns: [
     "Rhetorical-question openers ('Have you ever wondered...?')",
     "'Imagine a world where...' or 'Picture this' openings",
-    "Single-sentence paragraphs stacked for drama",
-    "Ending every post with a question to the audience",
+    "News-summary openers ('Company X just released Y', 'A recent study shows')",
+    "AI transition crutches ('Here is what is actually changing:', 'The reality check?', 'X is no longer Y. It is Z.')",
+    "Spelled-out numbers or percentages ('sixty-six percent', '65 percent')",
     "Announcing that something 'changes everything'",
-    "Manufactured contrarianism or controversy",
     "Emoji bullets and emoji section headers",
   ],
-  preferred_formats: ["technical_insight", "research_breakdown", "commentary"] as PostFormat[],
-  max_length: 1800,
+  preferred_formats: ["technical_insight", "commentary", "research_breakdown"] as PostFormat[],
+  max_length: 1350,
   emoji_policy: "none_or_one" as const,
 };
 
@@ -154,8 +156,10 @@ export const DEFAULT_SOURCES: SourceSeed[] = [
   { name: "The Verge — AI", connector: "rss", config: { url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml" }, pillar: "ai-ml", credibility: "reputable", max_items_per_run: 15 },
   { name: "MIT Technology Review", connector: "rss", config: { url: "https://www.technologyreview.com/feed/" }, pillar: "ai-ml", credibility: "reputable", max_items_per_run: 15 },
   { name: "Ars Technica — AI", connector: "rss", config: { url: "https://arstechnica.com/ai/feed/" }, pillar: "ai-ml", credibility: "reputable", max_items_per_run: 12 },
+  { name: "Ars Technica — Tech Lab", connector: "rss", config: { url: "https://feeds.arstechnica.com/arstechnica/technology-lab" }, pillar: "engineering", credibility: "reputable", max_items_per_run: 12 },
   { name: "GitHub Blog", connector: "rss", config: { url: "https://github.blog/feed/" }, pillar: "engineering", credibility: "primary", max_items_per_run: 10 },
-  { name: "arXiv — AI, ML, NLP", connector: "arxiv", config: { query: "cat:cs.LG OR cat:cs.AI OR cat:cs.CL", maxResults: 8 }, pillar: "ai-ml", credibility: "primary", max_items_per_run: 5 },
+  // Disabled by default in v2.0: raw arXiv preprints skew hyper-academic and underperform on LinkedIn compared to real-world engineering & major lab releases.
+  { name: "arXiv — AI, ML, NLP", connector: "arxiv", config: { query: "cat:cs.LG OR cat:cs.AI OR cat:cs.CL", maxResults: 8 }, pillar: "ai-ml", credibility: "primary", max_items_per_run: 5, enabled: false },
   { name: "Google Research Blog", connector: "rss", config: { url: "https://research.google/blog/rss/" }, pillar: "ai-ml", credibility: "primary" },
   { name: "Google DeepMind Blog", connector: "rss", config: { url: "https://deepmind.google/blog/rss.xml" }, pillar: "ai-ml", credibility: "primary" },
   { name: "OpenAI News", connector: "rss", config: { url: "https://openai.com/news/rss.xml" }, pillar: "ai-ml", credibility: "primary" },
@@ -180,7 +184,7 @@ export const DEFAULT_SOURCES: SourceSeed[] = [
   { name: "Netflix Tech Blog", connector: "rss", config: { url: "https://netflixtechblog.com/feed" }, pillar: "engineering", credibility: "primary" },
   { name: "Cloudflare Blog", connector: "rss", config: { url: "https://blog.cloudflare.com/rss/" }, pillar: "engineering", credibility: "primary" },
   { name: "Engineering at Meta", connector: "rss", config: { url: "https://engineering.fb.com/feed/" }, pillar: "engineering", credibility: "primary" },
-  { name: "The Pragmatic Engineer", connector: "rss", config: { url: "https://blog.pragmaticengineer.com/rss/" }, pillar: "engineering", credibility: "reputable", enabled: false },
+  { name: "The Pragmatic Engineer", connector: "rss", config: { url: "https://blog.pragmaticengineer.com/rss/" }, pillar: "engineering", credibility: "reputable", enabled: true },
   { name: "Hacker News — high-signal stories", connector: "hacker_news", config: { minPoints: 250 }, pillar: null, credibility: "reputable", max_items_per_run: 20 },
 
   // --- Space

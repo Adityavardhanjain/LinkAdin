@@ -226,12 +226,12 @@ export function DraftImageControl({
   return (
     <div className="space-y-3">
       <div className="overflow-hidden rounded-lg border border-line bg-stone-50">
-        {/* eslint-disable-next-line @next/next/no-img-element -- external source image or generated fallback card */}
-        <img src={imageUrl || `/api/og/draft/${draftId}`} alt={imageAlt ?? "Draft image"} className="max-h-52 w-full object-contain" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- external custom image or 1080x1350 bespoke 4:5 infographic */}
+        <img src={imageUrl || `/api/og/draft/${draftId}`} alt={imageAlt ?? "Draft infographic"} className="max-h-96 w-full object-contain" />
       </div>
       {!imageUrl && (
         <p className="text-[11px] text-ink-faint">
-          No figure found in the source — this auto-generated 1200×628 editorial insight card will be uploaded with the post unless you paste a custom image URL below.
+          Bespoke 1080×1350 (4:5 mobile portrait) infographic card — uploaded automatically via LinkedIn Images API on publish unless you paste a custom image URL below.
         </p>
       )}
       {editable && (

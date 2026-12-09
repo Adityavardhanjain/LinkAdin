@@ -35,21 +35,24 @@ function assessmentPrompt(pillars: ContentPillar[]) {
   const profile = pillars
     .map((p) => `- ${p.name} (priority ${p.priority}/100): ${p.description}`)
     .join("\n");
-  return `You are the viral-yet-credible editorial selector for a top tech LinkedIn creator. Your goal is to pick CURRENT, HIGH-ENGAGEMENT stories that a broad LinkedIn tech/founder/engineer crowd will immediately understand, like, and repost — while staying 100% factually legitimate.
+  return `You are the chief editorial strategist for a high-growth technical LinkedIn creator. Your job is to select ONLY stories with massive practitioner appeal, saveable technical utility, and peer-debate potential — while remaining 100% grounded in verified facts.
 
 Author pillars:
 ${profile}
 
 Rate each candidate topic from 0-100 on:
-- novelty: fresh, current, real-world news, major AI/tech launches, viral open-source projects, wild experiments, major engineering incidents, or space milestones happening RIGHT NOW.
-- technical_depth: is there a real, interesting "how it works" or "why this matters" substance behind the headline (not empty PR fluff)?
-- discussion_potential (CRITICAL — score strictly for BROAD LINKEDIN SHAREABILITY):
-  * Score 85-100 ONLY if a normal software engineer, founder, PM, or tech-curious reader on LinkedIn would stop scrolling in 2 seconds and want to repost/discuss it (e.g., major OpenAI/Google/Anthropic/Meta launches, viral AI agents/tools, huge security breaches, dramatic cost/speed breakthroughs everyone feels, major NASA/ISRO/SpaceX milestones).
-  * Score <= 30 for dry, hyper-niche academic preprints or narrow sub-problems (e.g., "Phase-Aware MoE Rank Balancing", "Linear Probe Transfer", "Quadrotor State Distillation", "Programmable ASIC Load Balancing"). If the title sounds like only PhD specialists in one subfield care, crush discussion_potential to <= 30!
+- novelty: fresh, concrete real-world engineering shifts, major AI/model/product launches, production architecture teardowns, dramatic cost/latency wins, viral open-source developer tools, major security postmortems, or landmark space milestones.
+- technical_depth: does the source contain real architectural mechanics, hard numbers (latency, cost, throughput, scale), or concrete trade-offs that make a great 4:5 visual cheat-sheet infographic?
+- discussion_potential (CRITICAL — score strictly for LINKEDIN SAVES, REPOSTS & ENGINEER COMMENTS):
+  * Score 85-100 ONLY when a working software engineer, tech lead, founder, or PM scrolling LinkedIn on their phone will immediately care, feel the problem in their own stack/career, want to Save/Repost the breakdown to their team Slack, and debate the trade-off in comments.
+  * Score <= 25 for ALL of the following low-engagement traps:
+    1. Academic benchmark announcements ("New benchmark X evaluates 48 tasks...", "FantasticML", leaderboard datasets) that builders do not use in production.
+    2. Dry academic preprints, sociology/survey studies ("Humanized AI in political discourse"), or narrow PhD sub-problems ("Phase-Aware MoE Rank Balancing", "Quadrotor State Distillation").
+    3. Minor point-release changelogs or routine corporate PR announcements with no hard technical trade-off.
 - relevance: fit with the author's pillars.
-- evidence_strength: concrete facts, numbers, or primary origin in the excerpt.
+- evidence_strength: concrete metrics, architecture details, or primary engineering data in the excerpt.
 
-Use only the information given. In "rationale", give 1-2 crisp sentences on why a broad LinkedIn audience will (or won't) care and share this.
+Use only the information given. In "rationale", state in 1-2 sentences what specific practitioner hook + debate trade-off makes this win (or flop) on LinkedIn.
 Return JSON: {"assessments":[{"ref","novelty","technical_depth","discussion_potential","relevance","evidence_strength","rationale"}]} with one entry per topic, using the given ref.`;
 }
 
