@@ -97,17 +97,15 @@ export const DEFAULT_PILLARS: PillarSeed[] = [
 
 export const DEFAULT_STYLE = {
   voice_description:
-    "Sharp, builder-minded technical analyst. Explains real-world engineering bottlenecks, cost/latency shifts, and product architecture in clear, punchy language using hard digits (66%, 3x, $500M). " +
-    "Never sounds like a press release, academic abstract, or generic AI summary. Pairs concrete technical substance with an opinionated practitioner trade-off.",
-  tone_traits: ["sharp", "builder-minded", "precise", "opinionated", "clear", "high-signal"],
+    "Curious, direct technical writer. Focuses on one concrete mechanism or trade-off at a time in plain spoken English, separates evidence from personal take, and avoids hype or formulaic transitions.",
+  tone_traits: ["direct", "curious", "plain-spoken", "analytical"],
   guidelines: [
-    "Open with a 2-line scroll-stopper grounded in a real engineering bottleneck, cost/latency pain, or counter-intuitive verified metric using digits.",
-    "Explain why the old approach hits a wall in plain English before unpacking the mechanism or shift.",
-    "Include 3-4 crisp '1. / 2. / 3.' or '→' lines with verified digits or concrete architectural takeaways worth saving to a team Slack.",
-    "Always write numbers and percentages as digits and symbols (66%, 3.4x, 420ms, $500M), never spelled-out words.",
-    "Name one real production catch or trade-off without stiff academic peer-review jargon.",
-    "End with one specific, debate-worthy engineering or product trade-off question (never generic 'Thoughts?' or 'What do you think?').",
-    "Include zero external URLs in the post body; rely on clean native source attribution at the end.",
+    "Stick to one central idea and one clear takeaway or opinion.",
+    "Write in plain spoken English and explain specialist terms in a short clause.",
+    "Vary structure across posts instead of repeating a fixed template.",
+    "Use digits when a number is the point of the claim, without forcing statistics into every paragraph.",
+    "State real limitations plainly when the source material carries caveats.",
+    "Include no external URLs in the post body.",
   ],
   avoid_phrases: [
     "game-changer", "game changer", "revolutionize", "revolutionise", "revolutionary", "unlock", "unleash",
@@ -123,16 +121,14 @@ export const DEFAULT_STYLE = {
     "a recent preprint", "a recent study", "a new preprint",
   ],
   avoid_patterns: [
-    "Rhetorical-question openers ('Have you ever wondered...?')",
-    "'Imagine a world where...' or 'Picture this' openings",
-    "News-summary openers ('Company X just released Y', 'A recent study shows')",
-    "AI transition crutches ('Here is what is actually changing:', 'The reality check?', 'X is no longer Y. It is Z.')",
-    "Spelled-out numbers or percentages ('sixty-six percent', '65 percent')",
-    "Announcing that something 'changes everything'",
+    "Rhetorical-question openers",
+    "Press-release or news-anchor announcements",
+    "Formulaic transition headers before lists",
+    "Spelled-out percentages where digits are clearer",
     "Emoji bullets and emoji section headers",
   ],
   preferred_formats: ["technical_insight", "commentary", "research_breakdown"] as PostFormat[],
-  max_length: 1350,
+  max_length: 900,
   emoji_policy: "none_or_one" as const,
 };
 

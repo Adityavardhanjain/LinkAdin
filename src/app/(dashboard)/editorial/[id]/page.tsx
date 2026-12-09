@@ -98,7 +98,7 @@ export default async function DraftWorkspace({ params }: { params: Promise<{ id:
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card className="overflow-hidden">
-            <DraftEditor draftId={draft.id} content={draft.content} hashtags={acceptedTags} mentionNames={mentionRows.filter((m) => m.accepted && m.linkable).map((m) => m.name)} imageUrl={draft.image_url} imageAlt={draft.image_alt} editable={editable && !["scheduled", "publishing", "published"].includes(draft.status)} maxLength={style?.max_length ?? 1800} />
+            <DraftEditor draftId={draft.id} content={draft.content} hashtags={acceptedTags} mentionNames={mentionRows.filter((m) => m.accepted && m.linkable).map((m) => m.name)} imageUrl={draft.image_url} imageAlt={draft.image_alt} editable={editable && !["scheduled", "publishing", "published"].includes(draft.status)} maxLength={style?.max_length ?? 900} />
           </Card>
 
           <Card>

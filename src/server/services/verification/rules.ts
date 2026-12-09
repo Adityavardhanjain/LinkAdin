@@ -82,13 +82,13 @@ export function runRuleChecks(content: string, ctx: RuleContext): RuleFinding[] 
   const { body } = stripSources(content);
   const norm = ` ${normalizeForMatch(body)} `;
 
-  // Length
+  // Length (target 500–900 chars by default)
   if (content.length > LINKEDIN_MAX_CHARS) {
     findings.push({ rule: "length_limit", severity: "block", message: `Post is ${content.length} characters; LinkedIn allows ${LINKEDIN_MAX_CHARS}.` });
-  } else if (body.length > ctx.style.max_length + 200) {
+  } else if (body.length > ctx.style.max_length + 100) {
     findings.push({ rule: "length_style", severity: "warn", message: `Body is ${body.length} characters; your profile targets ≤ ${ctx.style.max_length}.` });
   }
-  if (body.length < 350) findings.push({ rule: "too_short", severity: "warn", message: "Very short — may not add enough beyond a summary." });
+  if (body.length < 300) findings.push({ rule: "too_short", severity: "warn", message: "Under 300 characters — too brief to develop a clear point." });
 
   // Avoid list
   for (const phrase of ctx.style.avoid_phrases) {

@@ -4,7 +4,7 @@ import { blockingFindings, runRuleChecks, type RuleContext } from "@/server/serv
 import { DEFAULT_STYLE } from "@/server/defaults";
 
 const ctx: RuleContext = {
-  style: { avoid_phrases: DEFAULT_STYLE.avoid_phrases, emoji_policy: "none_or_one", max_length: 1800 },
+  style: { avoid_phrases: DEFAULT_STYLE.avoid_phrases, emoji_policy: "none_or_one", max_length: DEFAULT_STYLE.max_length },
   allowedUrls: ["https://arxiv.org/abs/2411.01234", "https://example.org/blog/post"],
   authorContext: "",
 };
@@ -73,9 +73,13 @@ describe("runRuleChecks", () => {
     }
   });
 
-  it("blocks posts over LinkedIn's 3,000 character limit", () => {
+  it("blocks posts over LinkedIn's 3,000 character limit and warns outside the 500-900 target band", () => {
     const long = GOOD_POST + "\n\n" + "More analysis. ".repeat(250);
     expect(runRuleChecks(long, ctx).find((f) => f.rule === "length_limit")?.severity).toBe("block");
+    const overStyle = "A ".repeat(520) + "\n\nSource: https://arxiv.org/abs/2411.01234";
+    expect(runRuleChecks(overStyle, ctx).find((f) => f.rule === "length_style")?.severity).toBe("warn");
+    const tooShort = "Short take on quantization trade-offs.\n\nSource: https://arxiv.org/abs/2411.01234";
+    expect(runRuleChecks(tooShort, ctx).find((f) => f.rule === "too_short")?.severity).toBe("warn");
   });
 
   it("warns on emoji overuse, bullet-heavy formatting, markdown and plain-text @mentions", () => {

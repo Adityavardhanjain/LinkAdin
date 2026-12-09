@@ -11,7 +11,7 @@ const VALID_FORMATS = ["technical_insight", "research_breakdown", "project_updat
 const evolutionSchema = z.object({
   rules: z.array(z.object({ rule: z.string().min(5).max(300), evidence_count: z.number().int().min(1).max(500) })).max(12),
   preferred_formats: z.array(z.enum(VALID_FORMATS)).max(4).optional(),
-  recommended_max_length: z.number().int().min(850).max(1700).optional(),
+  recommended_max_length: z.number().int().min(500).max(1200).optional(),
   voice_refinement: z.string().min(40).max(1200).optional(),
   what_is_working_summary: z.string().max(1000).default(""),
 });
@@ -30,19 +30,19 @@ Optimization objective:
 - Produce:
   1. "rules": up to 12 crisp, imperative writing prompt rules (≤ 25 words each) backed by cumulative all-time data or edits. Drop old rules contradicted by overall data.
   2. "preferred_formats": order post formats so the highest-performing format across all-time analytics comes first (keep "project_update" out of #1 unless personal projects dominate).
-  3. "recommended_max_length": target body character count (850–1700) matching the best-performing length bucket across all-time posts.
+  3. "recommended_max_length": target body character count (500–1200) matching the best-performing length bucket across all-time posts.
   4. "voice_refinement": an updated, cohesive voice_description (2–4 sentences) incorporating what resonates best across all-time data while staying warm, conversational, clear to non-specialists, rigorous, and free of em dashes. Only provide if >= 3 measured posts exist.
   5. "what_is_working_summary": 2–3 sentences summarizing what is working across all-time posts and what you adjusted in the prompt.
 
 Return ONLY valid JSON matching:
-{"rules":[{"rule","evidence_count"}],"preferred_formats":[...],"recommended_max_length":1250,"voice_refinement":"...","what_is_working_summary":"..."}`;
+{"rules":[{"rule","evidence_count"}],"preferred_formats":[...],"recommended_max_length":850,"voice_refinement":"...","what_is_working_summary":"..."}`;
 
 interface MeasuredPost {
   publishedAt: string;
   pillar: string;
   format: string;
   chars: number;
-  lengthBucket: "short (<950)" | "medium (950-1350)" | "long (>1350)";
+  lengthBucket: "short (<500)" | "medium (500-900)" | "long (>900)";
   opening: string;
   uniqueClicks: number;
   totalClicks: number;
@@ -163,7 +163,7 @@ export async function learnFromEdits(ctx: PipelineCtx) {
         pillar: p.pillar_id ? pillarName.get(p.pillar_id) ?? "Unassigned" : "Unassigned",
         format: p.format ?? "unknown",
         chars,
-        lengthBucket: chars < 950 ? "short (<950)" : chars <= 1350 ? "medium (950-1350)" : "long (>1350)",
+        lengthBucket: chars < 500 ? "short (<500)" : chars <= 900 ? "medium (500-900)" : "long (>900)",
         opening: truncate(bodyOnly.split("\n").find((l) => l.trim()) ?? "", 200),
         uniqueClicks,
         totalClicks,

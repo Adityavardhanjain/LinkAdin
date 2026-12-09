@@ -116,14 +116,14 @@ describe("writing helpers", () => {
     expect(appendSources("Body", [])).toBe("Body");
   });
 
-  it("writer prompt carries v2.0 anti-fabrication rules, digit enforcement, visual_card schema, avoid list and learned rules", () => {
+  it("writer prompt carries anti-fabrication rules, 500-900 char target and active learned rules without dumping avoid lists", () => {
     const style = { ...DEFAULT_STYLE, user_id: "u", personal_context: "", learned_rules: [{ rule: "Cut throat-clearing openers", evidence_count: 3, created_at: "", active: true }, { rule: "Disabled rule", evidence_count: 2, created_at: "", active: false }], suggested_avoid_phrases: [], version: 1 } as StyleProfile;
     const p = buildWriterSystemPrompt(style);
-    expect(p).toMatch(/NO FABRICATED PERSONAL EXPERIENCE/);
+    expect(p).toMatch(/NO FABRICATED CLAIMS/);
     expect(p).toMatch(/\[VERIFIED\]/);
-    expect(p).toMatch(/visual_card/);
-    expect(p).toContain("game-changer");
-    expect(p).toContain("flipped the script");
+    expect(p).toContain("500–900 characters");
+    expect(p).not.toContain("game-changer");
+    expect(p).not.toContain("flipped the script");
     expect(p).toContain("Cut throat-clearing openers");
     expect(p).not.toContain("Disabled rule");
   });
