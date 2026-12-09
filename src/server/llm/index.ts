@@ -30,7 +30,8 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
     }
     const text = await res.text();
     if (!res.ok) {
-      const retryable = res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504;
+      const isDailyQuota = res.status === 429 && /requests per day|free_tier_requests/i.test(text);
+      const retryable = !isDailyQuota && (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504);
       if (retryable && attempt < maxAttempts) {
         const retryAfter = Number(res.headers.get("retry-after"));
         const delayMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(15000, retryAfter * 1000) : attempt * 2500;
@@ -88,8 +89,17 @@ async function anthropicComplete(cfg: LlmConfig, req: CompletionRequest): Promis
   return { text, model, provider: cfg.provider };
 }
 
+const GEMINI_FALLBACK_MODELS = [
+  "gemini-3.6-flash",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3-flash-preview",
+];
+
 async function geminiComplete(cfg: LlmConfig, req: CompletionRequest): Promise<CompletionResult> {
-  const model = pickModel(cfg, req.purpose);
+  const preferred = pickModel(cfg, req.purpose);
+  const modelsToTry = [preferred, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== preferred)];
+
   const generationConfig: Record<string, unknown> = {};
   // Gemini 2.5/3 thinking models count internal thought tokens toward maxOutputTokens;
   // allocate generous headroom so structured JSON responses never truncate mid-object.
@@ -101,19 +111,33 @@ async function geminiComplete(cfg: LlmConfig, req: CompletionRequest): Promise<C
     contents: req.messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
     generationConfig,
   };
-  const data = await postJson(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    { "x-goog-api-key": cfg.apiKey },
-    body,
-    cfg.timeoutMs,
-  );
-  const candidates = data.candidates as { content?: { parts?: { text?: string; thought?: boolean }[] } }[] | undefined;
-  const text = candidates?.[0]?.content?.parts
-    ?.filter((p) => !p.thought)
-    .map((p) => p.text ?? "")
-    .join("");
-  if (!text?.trim()) throw new LlmError("Empty completion from provider");
-  return { text, model, provider: cfg.provider };
+
+  let lastErr: unknown;
+  for (const model of modelsToTry) {
+    try {
+      const data = await postJson(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        { "x-goog-api-key": cfg.apiKey },
+        body,
+        cfg.timeoutMs,
+      );
+      const candidates = data.candidates as { content?: { parts?: { text?: string; thought?: boolean }[] } }[] | undefined;
+      const text = candidates?.[0]?.content?.parts
+        ?.filter((p) => !p.thought)
+        .map((p) => p.text ?? "")
+        .join("");
+      if (!text?.trim()) throw new LlmError(`Empty completion from Gemini model ${model}`, undefined, true);
+      return { text, model, provider: cfg.provider };
+    } catch (e) {
+      lastErr = e;
+      const status = e instanceof LlmError ? e.status : undefined;
+      const canFailover =
+        (e instanceof LlmError && e.retryable) || status === 429 || status === 503 || status === 502 || status === 504 || status === 404;
+      if (!canFailover) throw e;
+      console.warn(`[llm:gemini] model ${model} unavailable (${status ?? "retryable"}), failing over to next Gemini Flash bucket`);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new LlmError("All Gemini fallback models failed", undefined, true);
 }
 
 let cached: LlmClient | null = null;
