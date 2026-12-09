@@ -47,17 +47,33 @@ EDITORIAL BRIEF
 HARD RULES
 1. VERIFIED FACTS: Every specific factual claim (numbers, names, dates, experimental or production results, and what the source did or found) must come from findings marked [VERIFIED] in the dossier. Never present [UNVERIFIED] findings as fact. Respect caveats noted under claims requiring attention in plain, natural language.
 2. OPINION ALLOWED, FABRICATED EXPERIENCE FORBIDDEN: Expressing first-person opinion, scepticism, or interpretation of the material is encouraged, but never claim the author built, tested, measured, deployed, worked on, or personally experienced anything not explicitly stated in AUTHOR CONTEXT.
-3. NO URLS OR HASHTAGS IN BODY: Include zero URLs, zero bare domain links, and zero hashtags in the post text. Cite sources by ID in source_ids; attribution and hashtags are attached separately.
-4. MENTIONS: Do not write @handles in the body. Use plain names in prose and reference matching entries from ACCOUNT CANDIDATES in mentions.
+3. NO URLS OR HASHTAGS IN BODY: Include zero URLs, zero bare domain links, and zero hashtags in the post text. Source attribution and hashtags are attached separately.
+4. MENTIONS: Do not write @handles in the body. Refer to people and organizations by plain name.
 5. PLAIN TEXT: LinkedIn does not render Markdown. Use no bold, headings, or link syntax, and do not use em dashes or en dashes.
 6. ${EMOJI_RULE[style.emoji_policy]}
 7. Include no confidential, private, or security-sensitive information.
+
+OUTPUT
+Return ONLY the plain-text post body (500–${upperBound} characters), with paragraphs separated by blank lines. Do not wrap the post in JSON, quotation marks, or Markdown code fences, and do not add a title, source footer, or hashtags.`;
+}
+
+export function buildPostMetadataSystemPrompt(): string {
+  return `You extract structured editorial metadata and a visual summary card from a finished LinkedIn post and its verified research dossier.
+
+RULES
+1. Do not rewrite the post. Derive every field from the finished POST and the DOSSIER.
+2. "source_ids": 1–3 dossier source IDs (e.g. "S1") that directly support the post, most central first.
+3. "claims": list every specific factual claim made in the post or on visual_card, paired with its supporting dossier "source_id" ("S#").
+4. "hashtags": 2–4 relevant hashtags without "#", each with a short reason.
+5. "mentions": choose only from ACCOUNT CANDIDATES ("A#") that are named in and central to the post (0–2, may be empty).
+6. "visual_card": design a concise 1080x1350 card complementing the post. Every number or factual claim on the card must come strictly from [VERIFIED] dossier findings. Use no em dashes or en dashes.
+   - Choose "layout": "comparison" (fill old_way and new_way with 2–3 points <= 75 chars), "stats" (fill hero_stat + 3 items), or "flow" / "cheat_sheet" (fill 3 items).
+7. "format": keep the requested format unless project_update was requested without project facts in AUTHOR CONTEXT (in which case use "technical_insight").
 
 OUTPUT — return a single JSON object:
 {
   "title": "internal working title (not published)",
   "format": "technical_insight | research_breakdown | project_update | commentary",
-  "post": "plain-text post body (500-${upperBound} chars), paragraphs separated by blank lines",
   "source_ids": ["S1"],
   "claims": [{"claim": "each factual claim in post or visual_card", "source_id": "S#"}],
   "hashtags": [{"tag": "NoHashSign", "reason": "why it fits this post"}],
@@ -105,9 +121,6 @@ export function buildWriterUserPrompt(i: WriterPromptInput): string {
   const samples = i.samples.length
     ? i.samples.map((s, n) => `--- Sample ${n + 1} (${s.kind.replace("_", " ")}) ---\n${truncate(s.content, 1400)}`).join("\n\n")
     : "(No writing samples yet — follow the voice description closely.)";
-  const accounts = i.accounts.length
-    ? i.accounts.map((a) => `- ${a.ref}: ${a.name} (${a.entity_type}) — topics: ${a.topics.join(", ") || "—"}. ${a.reason}`).join("\n")
-    : "(none — return an empty mentions array)";
 
   const authorContext = [i.personalContext.trim(), i.topic.user_notes.trim() ? `Notes on this topic: ${i.topic.user_notes.trim()}` : ""]
     .filter(Boolean)
@@ -137,13 +150,8 @@ ${pts("IMPLICATIONS", i.dossier.implications)}
 CLAIMS REQUIRING ATTENTION
 ${i.dossier.claims_requiring_attention.map((c) => `- ${c.claim} — ${c.reason}`).join("\n") || "(none)"}
 
-SOURCES (cite by id only)
+SOURCES
 ${sources}
-
-ACCOUNT CANDIDATES (mention only if central to the post)
-${accounts}
-
-HASHTAG VOCABULARY FOR THIS PILLAR (suggestions, not mandatory): ${i.pillar?.default_hashtags.join(", ") || "—"}
 
 RECENT POST OPENINGS BY THE AUTHOR (do not reuse their structure or phrasing)
 ${i.recentOpenings.map((o) => `- ${truncate(o, 160)}`).join("\n") || "(none)"}
@@ -160,9 +168,52 @@ ${i.revision.previousDraft}
 Problems to fix:
 ${i.revision.issues.map((x) => `- ${x}`).join("\n") || "- (none listed)"}
 ${i.revision.instruction ? `Author's instruction: ${i.revision.instruction}` : ""}
-Rewrite the post fixing every problem while keeping what worked.`
+Rewrite the post as plain text only, fixing every problem while keeping what worked.`
     : ""
 }`;
+}
+
+export function buildPostMetadataUserPrompt(i: {
+  post: string;
+  topic: Pick<Topic, "title" | "user_notes">;
+  pillar: Pick<ContentPillar, "name" | "default_hashtags"> | null;
+  format: PostFormat;
+  dossier: Pick<ResearchDossier, "sources" | "key_findings">;
+  personalContext: string;
+  accounts: (Pick<AccountRegistryEntry, "name" | "entity_type" | "topics" | "reason"> & { ref: string })[];
+}): string {
+  const findings = i.dossier.key_findings
+    .map((f) => `- [${f.quote_verified ? "VERIFIED" : "UNVERIFIED"}] (${f.source_id}) ${f.finding}\n  quote: "${truncate(f.quote, 260)}"`)
+    .join("\n");
+  const sources = i.dossier.sources
+    .filter((s) => s.fetched)
+    .map((s) => `- ${s.id} [${s.kind}] ${s.title}`)
+    .join("\n");
+  const accounts = i.accounts.length
+    ? i.accounts.map((a) => `- ${a.ref}: ${a.name} (${a.entity_type}) — topics: ${a.topics.join(", ") || "—"}. ${a.reason}`).join("\n")
+    : "(none — return an empty mentions array)";
+  const authorContext = [i.personalContext.trim(), i.topic.user_notes.trim()].filter(Boolean).join("\n");
+
+  return `TOPIC: ${i.topic.title}
+Pillar: ${i.pillar?.name ?? "—"}
+Requested format: ${i.format}
+AUTHOR CONTEXT: ${authorContext || "(none)"}
+
+FINISHED POST
+"""
+${i.post}
+"""
+
+SOURCES (cite by id only)
+${sources || "(none)"}
+
+KEY FINDINGS
+${findings || "(none)"}
+
+ACCOUNT CANDIDATES (mention only if named in and central to the post)
+${accounts}
+
+HASHTAG VOCABULARY FOR THIS PILLAR (suggestions, not mandatory): ${i.pillar?.default_hashtags.join(", ") || "—"}`;
 }
 
 const PUBLISHER_NAMES: Record<string, string> = {

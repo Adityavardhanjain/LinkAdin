@@ -4,6 +4,8 @@ import { parseFeed } from "@/server/services/research/connectors/feed-parser";
 import { extractPage } from "@/server/services/research/extract";
 import { computeEditDiff, aggregateRemovedPhrases } from "@/server/services/writing/edit-diff";
 import { appendSources, buildWriterSystemPrompt, sanitizePostBody } from "@/server/services/writing/prompts";
+import { runTwoStepWrite } from "@/server/pipeline/generate";
+import type { LlmClient } from "@/server/llm/types";
 import { findMentionCandidates, sanitizeHashtags, validateMentions } from "@/server/services/hashtags-mentions";
 import { contentHash, decryptSecret, encryptSecret } from "@/lib/crypto";
 import { extractJson } from "@/server/llm/json";
@@ -126,6 +128,71 @@ describe("writing helpers", () => {
     expect(p).not.toContain("flipped the script");
     expect(p).toContain("Cut throat-clearing openers");
     expect(p).not.toContain("Disabled rule");
+    expect(p).toContain("Return ONLY the plain-text post body");
+  });
+
+  it("splits generation into a plain-text writer call and a separate JSON metadata call recording both models", async () => {
+    const calls: { method: string; purpose?: string; user: string }[] = [];
+    const plainPost =
+      "I think the interesting part of 2-bit weight quantization is not the compression ratio itself, it is where the errors land. Keeping per-channel scales in 8-bit precision preserves 98.7% of long-context retrieval accuracy while pushing degradation into multi-step arithmetic.";
+    const fakeLlm: LlmClient = {
+      complete: async (req) => {
+        calls.push({ method: "complete", purpose: req.purpose, user: req.messages[0].content });
+        return { text: `\`\`\`text\n${plainPost}\n\`\`\``, model: "writer-pro-v1", provider: "openai" };
+      },
+      completeJson: async (req, schema) => {
+        calls.push({ method: "completeJson", purpose: req.purpose, user: req.messages[0].content });
+        const parsed = schema.parse({
+          title: "Quantization Error Asymmetry",
+          format: "technical_insight",
+          source_ids: ["S1"],
+          claims: [{ claim: "Preserves 98.7% of baseline accuracy on long-context retrieval", source_id: "S1" }],
+          hashtags: [{ tag: "MachineLearning", reason: "quantization trade-offs" }],
+          mentions: [],
+          visual_card: {
+            layout: "stats",
+            eyebrow: "MODEL COMPRESSION",
+            headline: "Where 2-Bit Quantization Loses Accuracy",
+            subheadline: "Retrieval holds up while multi-step arithmetic degrades",
+            hero_stat: { value: "98.7%", label: "Baseline retrieval accuracy preserved" },
+            items: [{ badge: "01", title: "8-bit channel scales", detail: "Protects retrieval accuracy at 2-bit weight precision" }],
+            footer_takeaway: "Benchmark task slices, not single-number averages",
+          },
+        });
+        return { data: parsed, model: "meta-fast-v1" };
+      },
+    };
+
+    const style = { ...DEFAULT_STYLE, user_id: "u", personal_context: "", learned_rules: [], suggested_avoid_phrases: [], version: 1 } as StyleProfile;
+    const res = await runTwoStepWrite(fakeLlm, style, {
+      topic: { title: "2-bit Quantization Asymmetry", source_name: "Research Blog", published_at: "2026-11-20", user_notes: "" },
+      pillar: { name: "AI and Machine Learning", default_hashtags: ["MachineLearning"] },
+      format: "technical_insight",
+      dossier: {
+        sources: [{ id: "S1", url: "https://example.com/q", title: "Quantization Notes", kind: "primary", origin: "topic source", excerpt: SOURCE, fetched: true, published_at: "2026-11-20" }],
+        key_findings: [{ finding: "Preserves 98.7% retrieval accuracy", quote: "preserves 98.7% of baseline accuracy on long-context retrieval", source_id: "S1", quote_verified: true }],
+        whats_new: "Task-asymmetric error profile",
+        limitations: [],
+        counterarguments: [],
+        implications: [],
+        claims_requiring_attention: [],
+      },
+      personalContext: "",
+      samples: [],
+      accounts: [],
+      recentOpenings: [],
+    });
+
+    expect(calls.map((c) => [c.method, c.purpose])).toEqual([
+      ["complete", "writer"],
+      ["completeJson", "default"],
+    ]);
+    expect(calls[1].user).toContain(plainPost);
+    expect(res.writerModel).toBe("writer-pro-v1");
+    expect(res.metadataModel).toBe("meta-fast-v1");
+    expect(res.data.post).toBe(plainPost);
+    expect(res.data.claims).toHaveLength(1);
+    expect(res.data.visual_card?.hero_stat?.value).toBe("98.7%");
   });
 
   it("computes edit diffs that capture removed phrases and question endings", () => {

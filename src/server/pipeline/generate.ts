@@ -5,7 +5,16 @@ import { POST_FORMATS } from "@/lib/types";
 import { startOfDayInTz } from "@/lib/dates";
 import type { VisualCardSpec } from "@/server/services/publishing/card-image";
 import { findMentionCandidates, sanitizeHashtags, validateMentions, type MentionCandidate } from "@/server/services/hashtags-mentions";
-import { appendSources, buildWriterSystemPrompt, buildWriterUserPrompt, sanitizePostBody } from "@/server/services/writing/prompts";
+import {
+  appendSources,
+  buildPostMetadataSystemPrompt,
+  buildPostMetadataUserPrompt,
+  buildWriterSystemPrompt,
+  buildWriterUserPrompt,
+  sanitizePostBody,
+  type WriterPromptInput,
+} from "@/server/services/writing/prompts";
+import type { LlmClient } from "@/server/llm/types";
 import { selectForDrafting } from "@/server/services/scoring";
 import { loadPreferences, loadStyle, maybe, must, RunLogger, type PipelineCtx } from "./context";
 import { buildDossier } from "./dossier";
@@ -58,7 +67,7 @@ const visualCardSchema = z
   .optional()
   .catch(null);
 
-const writerSchema = z.object({
+export const writerSchema = z.object({
   title: z.string().max(300).default(""),
   format: z.enum(["technical_insight", "research_breakdown", "project_update", "commentary"]).catch("technical_insight"),
   post: z.string().min(100).max(6000),
@@ -68,6 +77,65 @@ const writerSchema = z.object({
   mentions: z.array(z.object({ ref: z.string(), reason: z.string().max(400).default("") })).max(6).default([]),
   visual_card: visualCardSchema,
 });
+
+const postMetadataSchema = writerSchema.omit({ post: true });
+
+function unwrapPlainPost(raw: string): string {
+  let t = raw.trim();
+  const fenced = t.match(/^```(?:text|markdown|md)?\s*\n([\s\S]*?)\n```$/i);
+  if (fenced) t = fenced[1].trim();
+  // Strip accidental trailing "Source:" / "Sources:" block if the writer added one anyway.
+  const srcIdx = t.search(/\n\s*Sources?:/i);
+  if (srcIdx !== -1) t = t.slice(0, srcIdx).trim();
+  return t;
+}
+
+/**
+ * Two-step draft generation:
+ * 1. Plain-text writer call (`purpose: "writer"`) produces only the post prose.
+ * 2. Structured JSON metadata call (`purpose: "default"`) derives claims, source_ids,
+ *    hashtags, mentions, and visual_card from the finished post and dossier.
+ */
+export async function runTwoStepWrite(
+  llm: LlmClient,
+  style: Awaited<ReturnType<typeof loadStyle>>,
+  promptInput: WriterPromptInput,
+): Promise<{ data: z.infer<typeof writerSchema>; writerModel: string; metadataModel: string }> {
+  const system = buildWriterSystemPrompt(style);
+  const user = buildWriterUserPrompt(promptInput);
+  const written = await llm.complete({
+    system,
+    messages: [{ role: "user", content: user }],
+    temperature: 0.65,
+    maxTokens: 1600,
+    purpose: "writer",
+  });
+  const postText = unwrapPlainPost(written.text);
+
+  const metaSystem = buildPostMetadataSystemPrompt();
+  const metaUser = buildPostMetadataUserPrompt({
+    post: postText,
+    topic: promptInput.topic,
+    pillar: promptInput.pillar,
+    format: promptInput.format,
+    dossier: promptInput.dossier,
+    personalContext: promptInput.personalContext,
+    accounts: promptInput.accounts,
+  });
+  const { data: meta, model: metadataModel } = await llm.completeJson(
+    {
+      system: metaSystem,
+      messages: [{ role: "user", content: metaUser }],
+      temperature: 0.2,
+      maxTokens: 2800,
+      purpose: "default",
+    },
+    postMetadataSchema,
+  );
+
+  const data = writerSchema.parse({ ...meta, post: postText });
+  return { data, writerModel: written.model, metadataModel };
+}
 
 function cleanCardText(s: string): string {
   return s.replace(/\s*[—–]\s*/g, " - ").replace(/\s+/g, " ").trim();
@@ -186,7 +254,6 @@ export async function generateDraft(ctx: PipelineCtx, topicId: string, opts: Gen
   try {
     const inputs = await loadWriterInputs(ctx, topic, dossier);
     const format: PostFormat = opts.format ?? existing?.format ?? style.preferred_formats[0] ?? "technical_insight";
-    const system = buildWriterSystemPrompt(style);
 
     let lastIssues: string[] = [];
     if (existing) {
@@ -200,8 +267,8 @@ export async function generateDraft(ctx: PipelineCtx, topicId: string, opts: Gen
       lastIssues = (lastEval?.issues as string[] | undefined) ?? [];
     }
 
-    const write = async (revision?: { previousDraft: string; issues: string[]; instruction?: string }) => {
-      const user = buildWriterUserPrompt({
+    const write = async (revision?: { previousDraft: string; issues: string[]; instruction?: string }) =>
+      runTwoStepWrite(ctx.llm(), style, {
         topic,
         pillar: inputs.pillar,
         format,
@@ -212,22 +279,20 @@ export async function generateDraft(ctx: PipelineCtx, topicId: string, opts: Gen
         recentOpenings: inputs.recentOpenings,
         revision,
       });
-      return ctx.llm().completeJson({ system, messages: [{ role: "user", content: user }], temperature: 0.65, maxTokens: 4200, purpose: "writer" }, writerSchema);
-    };
 
-    const { data: out, model } = await write(
+    const { data: out, writerModel, metadataModel } = await write(
       existing ? { previousDraft: existing.content, issues: lastIssues.slice(0, 15), instruction: opts.instruction } : opts.instruction ? { previousDraft: "", issues: [], instruction: opts.instruction } : undefined,
     );
 
-    const persisted = await persistDraft(ctx, { topic, dossier, out, model, format, existing, refMap: inputs.refMap, pillarHashtags: inputs.pillar?.default_hashtags ?? [], manual: !!opts.manual });
+    const persisted = await persistDraft(ctx, { topic, dossier, out, writerModel, metadataModel, format, existing, refMap: inputs.refMap, pillarHashtags: inputs.pillar?.default_hashtags ?? [], manual: !!opts.manual });
     let evaluation = await evaluateDraft(ctx, persisted.id);
 
     // One automatic revision for fixable failures (never for missing evidence).
     const fixable = evaluation.gate_failures.every((g) => ["unsupported_claims", "rule_block", "below_threshold", "mere_summary", "fabricated_experience", "low_factual_support"].includes(g));
     if (!evaluation.passed && (opts.autoRevise ?? true) && fixable) {
       const current = must(await ctx.db.from("drafts").select("*").eq("id", persisted.id).single(), "Reload draft") as Draft;
-      const { data: revised, model: m2 } = await write({ previousDraft: current.content, issues: evaluation.issues.slice(0, 15) });
-      await persistDraft(ctx, { topic, dossier, out: revised, model: m2, format, existing: current, refMap: inputs.refMap, pillarHashtags: inputs.pillar?.default_hashtags ?? [], manual: !!opts.manual, origin: "auto_revision" });
+      const { data: revised, writerModel: rwModel, metadataModel: rmModel } = await write({ previousDraft: current.content, issues: evaluation.issues.slice(0, 15) });
+      await persistDraft(ctx, { topic, dossier, out: revised, writerModel: rwModel, metadataModel: rmModel, format, existing: current, refMap: inputs.refMap, pillarHashtags: inputs.pillar?.default_hashtags ?? [], manual: !!opts.manual, origin: "auto_revision" });
       evaluation = await evaluateDraft(ctx, persisted.id);
     }
 
@@ -248,7 +313,8 @@ async function persistDraft(
     topic: Topic;
     dossier: ResearchDossier;
     out: z.infer<typeof writerSchema>;
-    model: string;
+    writerModel: string;
+    metadataModel: string;
     format: PostFormat;
     existing: Draft | null;
     refMap: Map<string, MentionCandidate>;
@@ -265,7 +331,9 @@ async function persistDraft(
   const format = POST_FORMATS.some((f) => f.value === p.out.format) ? p.out.format : p.format;
   const visualCard = sanitizeVisualCard(p.out.visual_card);
   const meta = {
-    model: p.model,
+    model: p.writerModel,
+    writer_model: p.writerModel,
+    metadata_model: p.metadataModel,
     requested_format: p.format,
     manual_request: p.manual,
     topic_score: p.topic.total_score,
