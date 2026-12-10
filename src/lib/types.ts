@@ -173,6 +173,8 @@ export interface DossierCandidateImage {
   url: string;
   alt: string;
   source: "og" | "twitter" | "figure";
+  width?: number;
+  height?: number;
 }
 
 export interface DossierSource {

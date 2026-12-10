@@ -102,23 +102,58 @@ export interface PrescoreInput {
   recency: number;
   nonRepetition: number;
   summaryLength: number;
+  /** Optional real-time momentum signal (0..100) from HN points/comments or multi-outlet coverage. */
+  trendingBoost?: number;
 }
 
 /**
  * Cheap pre-score used to decide which topics deserve an LLM assessment.
  * Dimensions the heuristics cannot judge (novelty, depth, discussion) are capped
- * at 60, so an un-assessed topic can never reach the eligibility threshold.
+ * at 60 (or up to 68 with strong live trending momentum), so an un-assessed topic
+ * still cannot pass the eligibility gate (`!llmAssessed` blocks eligibility).
  */
 export function prescoreDimensions(i: PrescoreInput): Partial<Record<ScoreDimension, number>> {
-  const depthProxy = clamp(30 + Math.min(30, i.summaryLength / 40));
+  const trend = clamp(i.trendingBoost ?? 0, 0, 100);
+  const depthProxy = clamp(30 + Math.min(30, i.summaryLength / 40) + Math.round(trend * 0.1));
   return {
-    novelty: Math.min(60, i.recency * 0.6),
+    novelty: Math.min(65, Math.round(i.recency * 0.6 + trend * 0.12)),
     research_quality: i.credibility,
     relevance: i.relevance,
     technical_depth: Math.min(60, depthProxy),
-    discussion_potential: 50,
+    discussion_potential: Math.min(68, 48 + Math.round(trend * 0.2)),
     non_repetition: i.nonRepetition,
   };
+}
+
+/** Computes a 0..100 live momentum score from Hacker News traction and cross-outlet coverage. */
+export function computeTrendingSignal(opts: {
+  hnPoints?: number | null;
+  hnComments?: number | null;
+  crossSourceCount?: number;
+  ageHours?: number | null;
+}): number {
+  let score = 0;
+  const pts = opts.hnPoints ?? 0;
+  const comms = opts.hnComments ?? 0;
+  const outlets = opts.crossSourceCount ?? 0;
+  if (pts >= 800) score += 60;
+  else if (pts >= 500) score += 48;
+  else if (pts >= 300) score += 36;
+  else if (pts >= 200) score += 24;
+
+  if (comms >= 300) score += 22;
+  else if (comms >= 120) score += 14;
+  else if (comms >= 50) score += 8;
+
+  if (outlets >= 3) score += 40;
+  else if (outlets === 2) score += 28;
+  else if (outlets === 1) score += 16;
+
+  if (typeof opts.ageHours === "number" && opts.ageHours >= 0) {
+    if (opts.ageHours <= 24) score += 18;
+    else if (opts.ageHours <= 48) score += 10;
+  }
+  return clamp(score, 0, 100);
 }
 
 // ---------------------------------------------------------------------------

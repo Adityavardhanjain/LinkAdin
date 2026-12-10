@@ -1,5 +1,6 @@
 import type { AccountRegistryEntry, ContentPillar, PostFormat, ResearchDossier, StyleProfile, Topic, WritingSample } from "@/lib/types";
 import { truncate } from "@/lib/text";
+import { extractPostStructure } from "@/server/services/verification/rules";
 
 /**
  * Prompt construction for the writing engine. Pure functions so the exact
@@ -23,11 +24,87 @@ const EMOJI_RULE: Record<StyleProfile["emoji_policy"], string> = {
   sparing: "Use at most two emojis, never as bullets or headers.",
 };
 
+export type PostCadenceId = "essay_opinion" | "crisp_notes" | "debate_take" | "story_contrast";
+
+export interface PostCadenceSpec {
+  id: PostCadenceId;
+  suggestedFormat: PostFormat;
+  guidance: string;
+}
+
+const CADENCES: PostCadenceSpec[] = [
+  {
+    id: "essay_opinion",
+    suggestedFormat: "commentary",
+    guidance:
+      "Write 3 to 5 flowing prose paragraphs with no bulleted or numbered list. Mix one short, direct single-sentence turn with fuller paragraphs unpacking what happened and why people misread it. Close on a decisive personal observation or prediction without asking a question.",
+  },
+  {
+    id: "crisp_notes",
+    suggestedFormat: "technical_insight",
+    guidance:
+      "Open with 1 or 2 tight paragraphs framing the news and why it matters right now, then share 3 concise plain-text bulleted (-) or numbered (1. 2. 3.) takeaways capturing the sharpest technical or product shifts, and finish with one grounded closing thought (no question at the end).",
+  },
+  {
+    id: "debate_take",
+    suggestedFormat: "commentary",
+    guidance:
+      "Lead immediately with a clear, defensible stance on the central trade-off in this story. Back it up across 2 or 3 natural prose paragraphs using concrete facts from the dossier (no list), acknowledge the strongest counterargument, and close with one genuine, conversational question to fellow builders.",
+  },
+  {
+    id: "story_contrast",
+    suggestedFormat: "technical_insight",
+    guidance:
+      "Frame the contrast between how teams normally handle this problem and what just shifted. Alternate shorter 1-sentence beats with 2 to 3 sentence explanations so the post breathes naturally on mobile, keep lists out unless essential, and end on a practical implication for engineering teams.",
+  },
+];
+
+/**
+ * Picks a natural formatting & cadence mode that deliberately differs from the
+ * author's most recent published/scheduled posts so consecutive days never feel templated.
+ */
+export function selectNextCadence(recentPosts: string[], preferredFormats?: PostFormat[]): PostCadenceSpec {
+  if (!recentPosts.length) return CADENCES[0];
+  const recentStructs = recentPosts.slice(0, 3).map(extractPostStructure);
+  const last = recentStructs[0];
+  const recentListPosts = recentStructs.filter((s) => s.numberedOrArrowLines > 0).length;
+  const recentQuestionPosts = recentStructs.filter((s) => s.hasClosingQuestion).length;
+
+  const scored = CADENCES.map((c, idx) => {
+    let score = 0;
+    const usesList = c.id === "crisp_notes";
+    const usesQuestion = c.id === "debate_take";
+
+    // Strongly penalize repeating the exact list / question shape of the immediately preceding post.
+    if (usesList && last.numberedOrArrowLines > 0) score -= 30;
+    if (!usesList && recentListPosts === 0 && idx === 1) score += 14;
+    if (usesList && recentListPosts >= 2) score -= 20;
+
+    if (usesQuestion && last.hasClosingQuestion) score -= 30;
+    if (!usesQuestion && last.hasClosingQuestion) score += 10;
+    if (usesQuestion && recentQuestionPosts === 0) score += 15;
+
+    if (c.id === "story_contrast" && last.openingPattern === "first_person") score += 12;
+    if (c.id === "essay_opinion" && last.openingPattern === "two_line_hook") score += 12;
+
+    // Deterministic rotation tie-breaker across post count so every day shifts cleanly.
+    score += ((recentPosts.length + idx) % CADENCES.length) * 3;
+
+    if (preferredFormats?.length && preferredFormats.includes(c.suggestedFormat)) {
+      score += 2;
+    }
+    return { c, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0].c;
+}
+
 export function buildWriterSystemPrompt(style: StyleProfile): string {
   const learned = style.learned_rules.filter((r) => r.active).map((r) => `- ${r.rule}`);
   const upperBound = Math.max(700, style.max_length || 1350);
   const lowerBound = Math.min(900, Math.max(500, upperBound - 450));
-  return `You write LinkedIn posts in the voice of one specific person, sounding like a thoughtful human practitioner rather than a template or news wire.
+  return `You write LinkedIn posts in the voice of a sharp, plugged-in tech practitioner. Your posts read like an intelligent human sharing a timely observation with peers, never like a template, press release, or automated recap.
 
 VOICE
 ${style.voice_description}
@@ -37,15 +114,14 @@ GUIDELINES
 ${style.guidelines.map((g) => `- ${g}`).join("\n")}
 ${learned.length ? `\nLEARNED FROM PAST EDITS\n${learned.join("\n")}` : ""}
 
-EDITORIAL BRIEF
-- Build the post around one idea and one clear opinion or takeaway, and take the space to unpack it properly rather than writing a clipped summary blurb.
-- Elaborate on the actual mechanism and trade-off: walk through how the system, experiment, or change works under the hood, include concrete context from the verified findings, and explain why the design choice matters in practice.
-- Name the organization, team, project, or work naturally inside the prose itself so the post stands on its own without needing a separate citation footer tacked onto the end.
-- First-person opinion, reaction, and judgment are welcome: attribute your interpretation directly to the author so the post reads as a person's perspective rather than a third-person press summary.
-- You may use widely known technical background to explain how a mechanism works in plain spoken English. Explain any specialist term or acronym in a short clause.
-- Vary structure from post to post. Choose 3–5 well-developed prose paragraphs, a concrete contrast, or an occasional tight list based on the material rather than following a fixed formula, and do not force a closing question onto every post.
-- Target ${lowerBound}–${upperBound} characters for the post body. Avoid filler transitions, hype adjectives, and throat-clearing intros — every paragraph should add real substance or perspective.
-- Use digits when numbers are the point of a claim; do not stuff statistics where plain explanation is clearer.
+EDITORIAL BRIEF (OPTIMIZE FOR GENUINE REPOSTS, COMMENTS & LIKES)
+- Anchor on why this topic matters in tech right now. Open directly on the concrete development, tension, or surprise without throat-clearing background lectures.
+- Earn Reposts through clarity and synthesis: distill the non-obvious mechanism, industry shift, or second-order implication so cleanly that engineers, founders, and PMs want to share your framing with their own teams.
+- Earn Comments and Likes by taking a real, defensible point of view on the trade-off rather than writing a neutral summary. Leave room for thoughtful practitioners to agree, push back, or add their own perspective.
+- Elaborate on the substance: unpack how the change actually works and where its limits sit, naming the company, team, or project naturally inside the prose so no separate citation footer is needed.
+- First-person opinion, reaction, and judgment are welcome: attribute your interpretation directly to the author. You may use widely known technical background to explain specialist concepts in a short plain-English clause.
+- Follow TODAY'S RHYTHM & FORMATTING DIRECTION in the user prompt so layout, paragraph cadence, and endings vary naturally from day to day.
+- Target ${lowerBound}–${upperBound} characters for the post body. Use digits when numbers carry the point; do not stuff statistics where plain prose is stronger.
 
 HARD RULES
 1. VERIFIED FACTS: Every specific factual claim (numbers, names, dates, experimental or production results, and what the source did or found) must come from findings marked [VERIFIED] in the dossier. Never present [UNVERIFIED] findings as fact. Respect caveats noted under claims requiring attention in plain, natural language.
@@ -109,6 +185,8 @@ export interface WriterPromptInput {
   samples: Pick<WritingSample, "content" | "kind">[];
   accounts: (Pick<AccountRegistryEntry, "name" | "entity_type" | "topics" | "reason"> & { ref: string })[];
   recentOpenings: string[];
+  recentClosings?: string[];
+  cadenceGuidance?: string;
   revision?: { previousDraft: string; issues: string[]; instruction?: string };
 }
 
@@ -136,12 +214,19 @@ export function buildWriterUserPrompt(i: WriterPromptInput): string {
     ? `\nAUTHOR'S TAKE — PRIMARY ANGLE (lead with this opinion and build the post around it; support all specific factual claims with [VERIFIED] findings)\n${topicTake}\n`
     : "";
 
+  const cadenceBlock = i.cadenceGuidance
+    ? `\nTODAY'S RHYTHM & FORMATTING DIRECTION (vary day-to-day shape naturally)\n${i.cadenceGuidance}\n`
+    : "";
+  const closingsBlock = i.recentClosings?.length
+    ? `\nRECENT POST CLOSINGS BY THE AUTHOR (do not reuse their closing sentence starter or cadence)\n${i.recentClosings.map((c) => `- ${truncate(c, 160)}`).join("\n")}\n`
+    : "";
+
   return `TOPIC: ${i.topic.title}
 Found via: ${i.topic.source_name}${i.topic.published_at ? `, published ${i.topic.published_at.slice(0, 10)}` : ""}
 Pillar: ${i.pillar?.name ?? "—"}
 Requested format: ${i.format}
 ${FORMAT_GUIDANCE[i.format]}
-${primaryAngleBlock}
+${cadenceBlock}${primaryAngleBlock}
 AUTHOR CONTEXT (the ONLY personal facts you may state about the author)
 ${authorContext || "(none — do not make any personal claims about the author's work or experience)"}
 
@@ -165,7 +250,7 @@ ${sources}
 
 RECENT POST OPENINGS BY THE AUTHOR (do not reuse their structure or phrasing)
 ${i.recentOpenings.map((o) => `- ${truncate(o, 160)}`).join("\n") || "(none)"}
-
+${closingsBlock}
 WRITING SAMPLES (match this voice, rhythm and level of rigour — do not copy content)
 ${samples}
 ${
@@ -189,6 +274,8 @@ export interface MetadataCandidateImage {
   kind: "figure" | "og" | "twitter";
   url: string;
   alt: string;
+  width?: number;
+  height?: number;
 }
 
 export function collectDossierCandidateImages(dossier: Pick<ResearchDossier, "sources">): MetadataCandidateImage[] {
@@ -204,7 +291,7 @@ export function collectDossierCandidateImages(dossier: Pick<ResearchDossier, "so
           : [];
     for (const img of rawList) {
       if (!img.url || seen.has(img.url)) continue;
-      if (/(opengraph\.githubassets\.com|default[-_]?og|site[-_]?og|usenix_\d+_og|hq_building|[?&]crop=1\b)/i.test(img.url)) continue;
+      if (/(opengraph\.githubassets\.com|default[-_]?og|site[-_]?og|usenix_\d+_og|hq_building|[?&]crop=1\b|-\d{2,3}x\d{2,3}\.(?:png|jpe?g|gif)$)/i.test(img.url)) continue;
       seen.add(img.url);
       out.push({
         ref: `I${out.length + 1}`,
@@ -212,6 +299,8 @@ export function collectDossierCandidateImages(dossier: Pick<ResearchDossier, "so
         kind: img.source,
         url: img.url,
         alt: img.alt || "",
+        width: img.width,
+        height: img.height,
       });
       if (out.length >= 8) return out;
     }
@@ -244,7 +333,8 @@ export function buildPostMetadataUserPrompt(i: {
     ? imgs
         .map((im) => {
           const filename = im.url.split("/").pop()?.split("?")[0] ?? im.url;
-          return `- ${im.ref} (from ${im.sourceId}, ${im.kind === "figure" ? "article figure/diagram" : "hero image"}): file="${truncate(filename, 70)}"${im.alt ? ` · alt="${truncate(im.alt, 140)}"` : ""}`;
+          const dims = im.width && im.height ? ` · ${im.width}x${im.height}px` : "";
+          return `- ${im.ref} (from ${im.sourceId}, ${im.kind === "figure" ? "article figure/diagram" : "hero image"}${dims}): file="${truncate(filename, 70)}"${im.alt ? ` · alt="${truncate(im.alt, 140)}"` : ""}`;
         })
         .join("\n")
     : "(none — return null for selected_image_ref)";

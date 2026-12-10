@@ -6,12 +6,12 @@ import type { Credibility, PostFormat, ScoringWeights } from "@/lib/types";
  */
 
 export const DEFAULT_WEIGHTS: ScoringWeights = {
-  novelty: 0.2,
-  research_quality: 0.25,
+  novelty: 0.22,
+  research_quality: 0.18,
   relevance: 0.2,
-  technical_depth: 0.15,
-  discussion_potential: 0.1,
-  non_repetition: 0.1,
+  technical_depth: 0.1,
+  discussion_potential: 0.25,
+  non_repetition: 0.05,
 };
 
 export interface PillarSeed {
@@ -28,70 +28,73 @@ export const DEFAULT_PILLARS: PillarSeed[] = [
   {
     slug: "ai-ml",
     name: "AI and Machine Learning",
-    description: "LLMs, agentic AI, RAG, model evaluation, neural networks, inference optimisation, multimodal AI and emerging research.",
+    description: "Major AI launches, LLMs, coding agents, multimodal models, inference economics, open-weight releases, and real-world AI product shifts.",
     keywords: [
+      "ai", "artificial intelligence", "openai", "chatgpt", "gpt", "anthropic", "claude", "gemini", "deepmind",
+      "deepseek", "llama", "mistral", "qwen", "cursor", "copilot", "mcp", "coding agent", "vibe coding",
       "llm", "large language model", "language model", "transformer", "agentic", "agent", "rag",
       "retrieval-augmented", "retrieval augmented", "evaluation", "benchmark", "neural network", "inference",
       "quantization", "distillation", "fine-tuning", "fine tuning", "multimodal", "vision-language", "diffusion",
       "reinforcement learning", "rlhf", "alignment", "interpretability", "mixture of experts", "embedding",
       "attention", "reasoning", "tokenizer", "speculative decoding", "kv cache", "machine learning", "deep learning",
+      "gpu", "nvidia", "cuda", "npu", "tpu",
     ],
-    default_hashtags: ["MachineLearning", "LLM", "AIResearch", "ArtificialIntelligence"],
+    default_hashtags: ["ArtificialIntelligence", "LLM", "TechNews", "MachineLearning"],
     priority: 100,
-    target_share: 0.35,
-  },
-  {
-    slug: "cs-data",
-    name: "Computer Science and Data",
-    description: "Distributed systems, databases, algorithms, data engineering, analytics, statistical methods and systems architecture.",
-    keywords: [
-      "distributed system", "consensus", "raft", "paxos", "database", "query optimizer", "storage engine",
-      "postgres", "postgresql", "sqlite", "duckdb", "olap", "oltp", "index", "algorithm", "data structure",
-      "complexity", "data engineering", "pipeline", "stream processing", "kafka", "spark", "analytics",
-      "statistics", "statistical", "bayesian", "causal inference", "systems architecture", "latency",
-      "throughput", "replication", "sharding", "consistency", "compiler", "operating system", "networking",
-    ],
-    default_hashtags: ["DistributedSystems", "Databases", "DataEngineering", "ComputerScience"],
-    priority: 90,
-    target_share: 0.3,
+    target_share: 0.45,
   },
   {
     slug: "engineering",
     name: "Engineering and Building",
-    description: "Personal projects, open-source discoveries, software architecture, technical experiments and engineering lessons.",
+    description: "Trending developer tools, major tech industry moves, cloud/security incidents, open-source breakthroughs, and real-world software architecture.",
     keywords: [
       "open source", "open-source", "release", "architecture", "refactor", "performance", "benchmarking",
-      "rust", "python", "typescript", "golang", "kernel", "debugging", "observability", "postmortem",
-      "incident", "engineering", "tooling", "developer", "api design", "testing",
+      "rust", "python", "typescript", "javascript", "golang", "linux", "kernel", "debugging", "observability",
+      "postmortem", "incident", "outage", "breach", "vulnerability", "cybersecurity", "security", "cve",
+      "engineering", "tooling", "developer", "api", "testing", "github", "cloudflare", "vercel", "aws",
+      "google", "apple", "microsoft", "meta", "netflix", "stripe", "browser", "chrome", "startup", "sdk",
     ],
-    default_hashtags: ["SoftwareEngineering", "OpenSource", "SystemDesign"],
-    priority: 70,
-    target_share: 0.15,
+    default_hashtags: ["SoftwareEngineering", "Tech", "Programming", "OpenSource"],
+    priority: 95,
+    target_share: 0.3,
+  },
+  {
+    slug: "cs-data",
+    name: "Computer Science and Data",
+    description: "Cloud infrastructure, databases, chips/hardware, distributed systems, data platforms, and systems performance.",
+    keywords: [
+      "distributed system", "consensus", "raft", "paxos", "database", "query optimizer", "storage engine",
+      "postgres", "postgresql", "sqlite", "duckdb", "redis", "olap", "oltp", "index", "algorithm", "data structure",
+      "data engineering", "pipeline", "stream processing", "kafka", "spark", "databricks", "analytics",
+      "systems architecture", "latency", "throughput", "replication", "sharding", "compiler", "operating system",
+      "networking", "cloud", "kubernetes", "docker", "semiconductor", "chip", "hardware", "memory",
+    ],
+    default_hashtags: ["CloudComputing", "DataEngineering", "SystemDesign", "Databases"],
+    priority: 85,
+    target_share: 0.17,
   },
   {
     slug: "space",
     name: "Space Technology",
-    description: "ISRO, NASA, ESA, aerospace engineering, spacecraft, propulsion, robotics, SLAM and computer vision.",
+    description: "Landmark SpaceX, ISRO, NASA, and ESA launches, orbital hardware, satellites, and robotics milestones.",
     keywords: [
-      "isro", "nasa", "esa", "spacecraft", "satellite", "launch", "rocket", "propulsion", "orbit", "lunar",
-      "mars", "rover", "chandrayaan", "gaganyaan", "aditya-l1", "artemis", "telescope", "aerospace",
-      "robotics", "slam", "computer vision", "localization", "planetary",
+      "spacex", "starship", "isro", "nasa", "esa", "spacecraft", "satellite", "launch", "rocket", "propulsion",
+      "orbit", "lunar", "mars", "rover", "chandrayaan", "gaganyaan", "artemis", "telescope", "aerospace", "robotics",
     ],
-    default_hashtags: ["SpaceTech", "Aerospace", "ISRO", "NASA"],
-    priority: 55,
-    target_share: 0.12,
+    default_hashtags: ["SpaceTech", "Aerospace", "Tech"],
+    priority: 45,
+    target_share: 0.05,
   },
   {
     slug: "science",
     name: "Scientific Exploration",
-    description: "Physics, mathematics, scientific discoveries and interesting interdisciplinary connections.",
+    description: "Breakthroughs in quantum computing, physics, energy, fusion, and computing hardware.",
     keywords: [
-      "physics", "quantum", "mathematics", "theorem", "proof", "conjecture", "cosmology", "particle",
-      "thermodynamics", "biology", "neuroscience", "materials", "discovery", "experiment",
+      "quantum", "qubit", "fusion", "battery", "semiconductor", "physics", "mathematics", "robotics", "biotech",
     ],
-    default_hashtags: ["Science", "Physics", "Mathematics"],
-    priority: 40,
-    target_share: 0.08,
+    default_hashtags: ["Innovation", "QuantumComputing", "Science"],
+    priority: 35,
+    target_share: 0.03,
   },
 ];
 
@@ -147,9 +150,11 @@ export interface SourceSeed {
  * time of writing. Feeds change — the dashboard shows last_status/last_error per source.
  */
 export const DEFAULT_SOURCES: SourceSeed[] = [
-  // --- AI / ML research & high-signal industry news
+  // --- AI / ML & high-signal trending tech news
   { name: "TechCrunch — AI", connector: "rss", config: { url: "https://techcrunch.com/category/artificial-intelligence/feed/" }, pillar: "ai-ml", credibility: "reputable", max_items_per_run: 15 },
+  { name: "TechCrunch — Top Tech", connector: "rss", config: { url: "https://techcrunch.com/feed/" }, pillar: "engineering", credibility: "reputable", max_items_per_run: 15 },
   { name: "The Verge — AI", connector: "rss", config: { url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml" }, pillar: "ai-ml", credibility: "reputable", max_items_per_run: 15 },
+  { name: "The Verge — Tech", connector: "rss", config: { url: "https://www.theverge.com/rss/tech/index.xml" }, pillar: "engineering", credibility: "reputable", max_items_per_run: 15 },
   { name: "MIT Technology Review", connector: "rss", config: { url: "https://www.technologyreview.com/feed/" }, pillar: "ai-ml", credibility: "reputable", max_items_per_run: 15 },
   { name: "Ars Technica — AI", connector: "rss", config: { url: "https://arstechnica.com/ai/feed/" }, pillar: "ai-ml", credibility: "reputable", max_items_per_run: 12 },
   { name: "Ars Technica — Tech Lab", connector: "rss", config: { url: "https://feeds.arstechnica.com/arstechnica/technology-lab" }, pillar: "engineering", credibility: "reputable", max_items_per_run: 12 },

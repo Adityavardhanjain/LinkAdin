@@ -3,8 +3,9 @@ import { env } from "@/lib/env";
 import { fetchJson, fetchWithTimeout } from "@/lib/http";
 import { normalizeWhitespace, truncate } from "@/lib/text";
 import { arxivId, canonicalizeUrl } from "@/server/services/dedup";
-import { extractPage, htmlToText, type ExtractedImage } from "./extract";
+import { extractPage, htmlToText } from "./extract";
 import { isPrimaryArtifactUrl } from "./evidence";
+import { validateCandidateImages, type ValidatedImage } from "./image-validator";
 
 /**
  * Retrieval of source material for dossiers. Everything returned here was
@@ -19,7 +20,7 @@ export interface RetrievedDoc {
   links: string[];
   imageUrl?: string | null;
   imageAlt?: string | null;
-  images?: ExtractedImage[];
+  images?: ValidatedImage[];
   ok: boolean;
   error?: string;
 }
@@ -43,7 +44,11 @@ async function fetchHtml(url: string): Promise<RetrievedDoc> {
       return { url, title: null, text: body.slice(0, MAX_TEXT), publishedAt: null, links: [], ok: body.length > 200 };
     }
     const page = extractPage(body, res.url || url, MAX_TEXT);
-    const bestImg = page.images.find((i) => i.source === "figure") ?? page.images[0] ?? null;
+    const validatedImages =
+      page.text.length > 300 && page.images.length > 0
+        ? await validateCandidateImages(page.images, env.researchUserAgent())
+        : [];
+    const bestImg = validatedImages[0] ?? null;
     return {
       url: res.url || url,
       title: page.title,
@@ -52,7 +57,7 @@ async function fetchHtml(url: string): Promise<RetrievedDoc> {
       links: page.links.map((l) => l.url),
       imageUrl: bestImg?.url ?? null,
       imageAlt: bestImg?.alt || page.title || null,
-      images: page.images,
+      images: validatedImages,
       ok: page.text.length > 300,
       error: page.text.length > 300 ? undefined : "Too little readable text (page may require JavaScript)",
     };

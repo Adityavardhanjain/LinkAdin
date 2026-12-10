@@ -12,6 +12,7 @@ import {
   buildWriterUserPrompt,
   collectDossierCandidateImages,
   sanitizePostBody,
+  selectNextCadence,
   type WriterPromptInput,
 } from "@/server/services/writing/prompts";
 import type { LlmClient } from "@/server/llm/types";
@@ -180,8 +181,8 @@ export interface GenerateOptions {
   autoRevise?: boolean;
 }
 
-async function loadWriterInputs(ctx: PipelineCtx, topic: Topic, dossier: ResearchDossier) {
-  const [{ data: pillar }, { data: samples }, { data: accounts }, { data: recent }] = await Promise.all([
+async function loadWriterInputs(ctx: PipelineCtx, topic: Topic, dossier: ResearchDossier, excludeDraftId?: string) {
+  const [{ data: pillar }, { data: samples }, { data: accounts }, { data: recent }, { data: queued }] = await Promise.all([
     topic.pillar_id
       ? ctx.db.from("content_pillars").select("name, default_hashtags").eq("id", topic.pillar_id).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -194,6 +195,13 @@ async function loadWriterInputs(ctx: PipelineCtx, topic: Topic, dossier: Researc
       .limit(30),
     ctx.db.from("account_registry").select("*").eq("user_id", ctx.userId).eq("active", true),
     ctx.db.from("published_posts").select("content").eq("user_id", ctx.userId).order("published_at", { ascending: false }).limit(8),
+    ctx.db
+      .from("drafts")
+      .select("id, content")
+      .eq("user_id", ctx.userId)
+      .in("status", ["scheduled", "approved"])
+      .order("updated_at", { ascending: false })
+      .limit(4),
   ]);
 
   // Prefer same-pillar samples, then approved drafts (they encode learned edits), then recency.
@@ -207,12 +215,22 @@ async function loadWriterInputs(ctx: PipelineCtx, topic: Topic, dossier: Researc
   const candidates = findMentionCandidates((accounts ?? []) as AccountRegistryEntry[], material);
   const refMap = new Map<string, MentionCandidate>(candidates.map((c, i) => [`A${i + 1}`, c]));
 
+  const queuedPosts = ((queued ?? []) as { id: string; content: string }[])
+    .filter((d) => d.id !== excludeDraftId)
+    .map((d) => d.content);
+  const historyTexts = [...queuedPosts, ...((recent ?? []) as { content: string }[]).map((p) => p.content)].slice(0, 8);
+
   return {
     pillar: pillar as Pick<ContentPillar, "name" | "default_hashtags"> | null,
     samples: ranked,
     totalReferenceSamples: (samples ?? []).length,
     refMap,
-    recentOpenings: ((recent ?? []) as { content: string }[]).map((p) => p.content.split("\n").find((l) => l.trim()) ?? ""),
+    recentPosts: historyTexts,
+    recentOpenings: historyTexts.map((c) => c.split("\n").find((l) => l.trim()) ?? "").filter(Boolean),
+    recentClosings: historyTexts
+      .slice(0, 4)
+      .map((c) => c.split(/\n\s*\n/).filter((p) => !/^Sources?:/i.test(p.trim())).pop()?.trim() ?? "")
+      .filter(Boolean),
   };
 }
 
@@ -254,8 +272,9 @@ export async function generateDraft(ctx: PipelineCtx, topicId: string, opts: Gen
   await ctx.db.from("topics").update({ status: "drafting" }).eq("id", topic.id);
 
   try {
-    const inputs = await loadWriterInputs(ctx, topic, dossier);
-    const format: PostFormat = opts.format ?? existing?.format ?? style.preferred_formats[0] ?? "technical_insight";
+    const inputs = await loadWriterInputs(ctx, topic, dossier, existing?.id);
+    const cadence = selectNextCadence(inputs.recentPosts, style.preferred_formats);
+    const format: PostFormat = opts.format ?? cadence.suggestedFormat ?? existing?.format ?? style.preferred_formats[0] ?? "commentary";
 
     let lastIssues: string[] = [];
     if (existing) {
@@ -279,6 +298,8 @@ export async function generateDraft(ctx: PipelineCtx, topicId: string, opts: Gen
         samples: inputs.samples,
         accounts: [...inputs.refMap.entries()].map(([ref, c]) => ({ ref, name: c.account.name, entity_type: c.account.entity_type, topics: c.account.topics, reason: c.account.reason })),
         recentOpenings: inputs.recentOpenings,
+        recentClosings: inputs.recentClosings,
+        cadenceGuidance: cadence.guidance,
         revision,
       });
 
@@ -472,7 +493,7 @@ export async function runGeneration(ctx: PipelineCtx) {
   const [{ data: eligible }, { count: todayCount }, { count: pendingCount }, { count: scheduledCount }, { data: pillars }, { data: published }] = await Promise.all([
     ctx.db
       .from("topics")
-      .select("id, title, total_score, pillar_id")
+      .select("id, title, total_score, pillar_id, published_at, score_breakdown")
       .eq("user_id", ctx.userId)
       .eq("status", "dossier_ready")
       .eq("eligible", true)
@@ -500,7 +521,21 @@ export async function runGeneration(ctx: PipelineCtx) {
   const effectiveMaxPending = prefs.require_human_approval ? prefs.max_pending_drafts : autopilotMaxScheduled;
   const effectiveDailyCap = !prefs.require_human_approval && (scheduledCount ?? 0) >= 1 ? Math.min(1, prefs.max_drafts_per_day) : prefs.max_drafts_per_day;
 
-  const selected = selectForDrafting((eligible ?? []) as { id: string; title: string; total_score: number | null; pillar_id: string | null }[], {
+  // Favor breaking 24-48h high-discussion tech stories when selecting among eligible topics.
+  const nowMs = Date.now();
+  const scoredEligible = ((eligible ?? []) as { id: string; title: string; total_score: number | null; pillar_id: string | null; published_at?: string | null; score_breakdown?: { dimensions?: { discussion_potential?: number }; signals?: { trending_signal?: number } } }[]).map((t) => {
+    const ageHours = t.published_at ? (nowMs - new Date(t.published_at).getTime()) / 3_600_000 : 72;
+    const disc = t.score_breakdown?.dimensions?.discussion_potential ?? 0;
+    const trend = t.score_breakdown?.signals?.trending_signal ?? 0;
+    const freshnessBonus = ageHours >= 0 && ageHours <= 36 ? 3.5 : ageHours <= 60 ? 1.5 : 0;
+    const trendBonus = (disc >= 85 ? 2.5 : 0) + Math.min(3, trend * 0.04);
+    return {
+      ...t,
+      total_score: (t.total_score ?? 0) + freshnessBonus + trendBonus,
+    };
+  });
+
+  const selected = selectForDrafting(scoredEligible, {
     maxDraftsPerDay: effectiveDailyCap,
     draftsCreatedToday: todayCount ?? 0,
     pendingDrafts: effectivePending,

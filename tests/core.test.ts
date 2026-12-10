@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { computeResearchQuality, isPrimaryArtifactUrl, verifyQuote } from "@/server/services/research/evidence";
 import { parseFeed } from "@/server/services/research/connectors/feed-parser";
-import { extractPage } from "@/server/services/research/extract";
+import { extractPage, pickBestSrcsetUrl } from "@/server/services/research/extract";
+import { isCleanEditorialImageDimension, parseImageHeaderDimensions } from "@/server/services/research/image-validator";
 import { computeEditDiff, aggregateRemovedPhrases } from "@/server/services/writing/edit-diff";
-import { appendSources, buildWriterSystemPrompt, buildWriterUserPrompt, sanitizePostBody } from "@/server/services/writing/prompts";
+import { appendSources, buildWriterSystemPrompt, buildWriterUserPrompt, sanitizePostBody, selectNextCadence } from "@/server/services/writing/prompts";
 import { runTwoStepWrite } from "@/server/pipeline/generate";
 import { resolveGeminiCandidateModels } from "@/server/llm";
 import { getLlmRoleWarnings } from "@/lib/env";
@@ -90,15 +91,31 @@ describe("feed parsing", () => {
 });
 
 describe("extractPage", () => {
-  it("prefers <article>, strips scripts/nav, resolves links and extracts candidate images", () => {
-    const html = `<html><head><title>T</title><meta property="og:image" content="/hero.png"><meta property="article:published_time" content="2026-11-20T08:00:00Z"></head><body><nav>Menu</nav><article><h1>Heading</h1><script>evil()</script><p>Body &amp; text.</p><img src="/fig1.jpg" alt="Architecture diagram" width="800" height="400"><img src="https://arxiv.org/static/browse/0.3.4/images/icons/social/bibsonomy.png" alt="BibSonomy"><img src="/icon.svg" alt="icon"><a href="/paper.pdf">paper</a></article><footer>foot</footer></body></html>`;
+  it("prefers <article>, strips scripts/nav/related-posts, resolves srcset full-res images and links", () => {
+    const html = `<html><head><title>T</title><meta property="og:image" content="/hero.png"><meta property="article:published_time" content="2026-11-20T08:00:00Z"></head><body><nav>Menu</nav><article><h1>Heading</h1><script>evil()</script><p>Body &amp; text.</p><img src="/fig1-300x169.jpg" srcset="/fig1-400.jpg 400w, /fig1-1400.jpg 1400w" alt="Architecture diagram" width="800" height="400"><div class="related-posts"><img src="/unrelated-card.jpg" width="800" height="400"></div><img src="https://arxiv.org/static/browse/0.3.4/images/icons/social/bibsonomy.png" alt="BibSonomy"><img src="/icon.svg" alt="icon"><a href="/paper.pdf">paper</a></article><footer>foot</footer></body></html>`;
     const p = extractPage(html, "https://site.example/post");
     expect(p.text).toContain("Body & text.");
     expect(p.text).not.toContain("evil");
     expect(p.text).not.toContain("Menu");
     expect(p.links[0].url).toBe("https://site.example/paper.pdf");
     expect(p.publishedAt).toBe("2026-11-20T08:00:00.000Z");
-    expect(p.images.map((i) => i.url)).toEqual(["https://site.example/hero.png", "https://site.example/fig1.jpg"]);
+    expect(p.images.map((i) => i.url)).toEqual(["https://site.example/hero.png", "https://site.example/fig1-1400.jpg"]);
+    expect(pickBestSrcsetUrl("https://cdn.ex/sm.jpg 320w, https://cdn.ex/hd.jpg 1280w, https://cdn.ex/huge.jpg 4800w")).toBe("https://cdn.ex/hd.jpg");
+  });
+
+  it("parses PNG, GIF, JPEG, and WebP headers and rejects tiny or ugly banner dimensions", () => {
+    const png = new Uint8Array(24);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    const pv = new DataView(png.buffer);
+    pv.setUint32(16, 1200, false);
+    pv.setUint32(20, 675, false);
+    expect(parseImageHeaderDimensions(png)).toEqual({ format: "png", width: 1200, height: 675 });
+    expect(isCleanEditorialImageDimension(1200, 675)).toBe(true);
+    expect(isCleanEditorialImageDimension(1400, 180)).toBe(false);
+    expect(isCleanEditorialImageDimension(320, 200)).toBe(false);
+
+    const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0, 0, 0, 0]);
+    expect(parseImageHeaderDimensions(webp)?.format).toBe("webp");
   });
 });
 
@@ -290,6 +307,16 @@ describe("writing helpers", () => {
 
     const withoutTake = buildWriterUserPrompt({ ...baseInput, topic: { ...baseInput.topic, user_notes: "" } });
     expect(withoutTake).not.toContain("PRIMARY ANGLE");
+  });
+
+  it("rotates day-to-day post cadences away from the immediately preceding post structure", () => {
+    const listPost = "Big shift in tooling.\n\n1. Faster cold start.\n\n2. Smaller binary.\n\n3. Simpler config.\n\nWorth watching closely.";
+    const afterList = selectNextCadence([listPost]);
+    expect(afterList.id).not.toBe("crisp_notes");
+
+    const questionPost = "I think most agent benchmarks test the wrong loop.\n\nProduction failures come from tool permissions rather than raw reasoning.\n\nHow is your team gating write actions right now?";
+    const afterQuestion = selectNextCadence([questionPost]);
+    expect(afterQuestion.id).not.toBe("debate_take");
   });
 
   it("skips voice_description and max_length rewrites when no measured posts exist and uses post_metrics as primary signal", () => {

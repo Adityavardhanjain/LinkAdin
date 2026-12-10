@@ -64,7 +64,32 @@ export interface ExtractedPage {
 }
 
 const SKIP_IMAGE_RE =
-  /(\.(svg|ico)(\?|$)|favicon|sprite|avatar|profile[-_]?pic|logo[-_.]|badge|button|pixel|tracker|1x1|spacer|gravatar|emoji|shields\.io|\/icons?\/|\/social\/|static\/browse|bibsonomy|mendeley|reddit|facebook|linkedin|twitter[-_]?icon|share[-_]?icon|author[-_]?photo|opengraph\.githubassets\.com|default[-_]?og|site[-_]?og|usenix_\d+_og|hq_building|[?&]crop=1\b)/i;
+  /(\.(svg|ico|avif)(\?|$)|favicon|sprite|avatar|profile[-_]?pic|logo[-_.]|wordmark|badge|button|pixel|tracker|1x1|spacer|gravatar|emoji|shields\.io|\/icons?\/|\/social\/|static\/browse|bibsonomy|mendeley|reddit|facebook|linkedin|twitter[-_]?icon|share[-_]?icon|author[-_]?photo|headshot|newsletter|promo[-_]?banner|ad[-_]?banner|opengraph\.githubassets\.com|default[-_]?og|site[-_]?og|usenix_\d+_og|hq_building|[?&]crop=1\b|-\d{2,3}x\d{2,3}\.(?:png|jpe?g|gif)$)/i;
+
+/** Picks the highest-quality URL (preferring 900w–2000w) from an HTML `srcset` attribute. */
+export function pickBestSrcsetUrl(srcset: string): string | null {
+  const candidates: { url: string; width: number }[] = [];
+  for (const part of srcset.split(",")) {
+    const tokens = part.trim().split(/\s+/);
+    const url = tokens[0];
+    if (!url || url.startsWith("data:")) continue;
+    const desc = tokens[1] ?? "";
+    const wMatch = desc.match(/^(\d+)w$/i);
+    const xMatch = desc.match(/^(\d+(?:\.\d+)?)x$/i);
+    const width = wMatch ? Number(wMatch[1]) : xMatch ? Math.round(Number(xMatch[1]) * 800) : 800;
+    if (width < 360) continue;
+    candidates.push({ url, width });
+  }
+  if (!candidates.length) return null;
+  // Prefer crisp 900..2200px wide images without downloading 8000px raw TIFF-equivalents.
+  candidates.sort((a, b) => {
+    const bandA = a.width >= 900 && a.width <= 2400 ? 1 : 0;
+    const bandB = b.width >= 900 && b.width <= 2400 ? 1 : 0;
+    if (bandA !== bandB) return bandB - bandA;
+    return b.width - a.width;
+  });
+  return candidates[0].url;
+}
 
 function isCandidateImageUrl(url: string): boolean {
   if (!/^https?:\/\//.test(url)) return false;
@@ -112,32 +137,44 @@ export function extractPage(html: string, baseUrl: string, maxChars = 24000): Ex
   addImg(meta(html, ["og:image", "og:image:secure_url"]), ogAlt, "og");
   addImg(meta(html, ["twitter:image", "twitter:image:src"]), ogAlt, "twitter");
 
+  // Strip related-posts, author-bio, newsletter, and share widgets before scanning article images.
+  const imageScanRegion = cleanedRegion.replace(
+    /<(div|section|ul)\b[^>]*(?:class|id)=["'][^"']*\b(?:related[-_]?posts?|more[-_]?stories|author[-_]?bio|author[-_]?card|newsletter|share[-_]?buttons|social[-_]?share|comments?|recommended|recirc|promo)\b[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi,
+    " ",
+  );
+
   // Build a map of <figure> image src -> <figcaption> so architecture diagrams carry their real caption.
   const figureCaptions = new Map<string, string>();
-  for (const fm of cleanedRegion.matchAll(/<figure[\s\S]*?<\/figure>/gi)) {
+  for (const fm of imageScanRegion.matchAll(/<figure[\s\S]*?<\/figure>/gi)) {
     const block = fm[0];
     const capMatch = block.match(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/i);
     const caption = capMatch ? normalizeWhitespace(htmlToText(capMatch[1])).slice(0, 200) : "";
     if (!caption) continue;
     for (const im of block.matchAll(/<img\s[^>]*>/gi)) {
-      const s = firstMatch(im[0], /\b(?:data-lazy-src|data-src|src)=["']([^"']+)["']/i);
+      const srcsetVal = firstMatch(im[0], /\b(?:data-srcset|srcset)=["']([^"']+)["']/i);
+      const bestFromSet = srcsetVal ? pickBestSrcsetUrl(srcsetVal) : null;
+      const s = bestFromSet ?? firstMatch(im[0], /\b(?:data-lazy-src|data-src|src)=["']([^"']+)["']/i);
       if (s && !s.startsWith("data:")) figureCaptions.set(s, caption);
     }
   }
 
   // Extract figures / article images (architecture diagrams, telescope photos, product screenshots).
-  for (const m of cleanedRegion.matchAll(/<img\s[^>]*>/gi)) {
+  for (const m of imageScanRegion.matchAll(/<img\s[^>]*>/gi)) {
     const tag = m[0];
-    const rawSrc =
+    if (/\b(?:class|id)=["'][^"']*\b(?:avatar|author|logo|icon|emoji|badge|share)\b/i.test(tag)) continue;
+    const srcsetVal = firstMatch(tag, /\b(?:data-srcset|srcset)=["']([^"']+)["']/i);
+    const bestFromSet = srcsetVal ? pickBestSrcsetUrl(srcsetVal) : null;
+    const fallbackSrc =
       firstMatch(tag, /\bdata-lazy-src=["']([^"']+)["']/i) ??
       firstMatch(tag, /\bdata-src=["']([^"']+)["']/i) ??
       firstMatch(tag, /\bsrc=["']([^"']+)["']/i);
+    const rawSrc = bestFromSet ?? fallbackSrc;
     if (!rawSrc || rawSrc.startsWith("data:")) continue;
     const rawAlt = firstMatch(tag, /\balt=["']([^"']*)["']/i) ?? "";
-    const alt = rawAlt.trim() || figureCaptions.get(rawSrc) || "";
+    const alt = rawAlt.trim() || figureCaptions.get(rawSrc) || (fallbackSrc ? figureCaptions.get(fallbackSrc) : "") || "";
     const width = Number(firstMatch(tag, /\bwidth=["']?(\d+)/i) ?? 0);
     const height = Number(firstMatch(tag, /\bheight=["']?(\d+)/i) ?? 0);
-    if ((width > 0 && width < 220) || (height > 0 && height < 150)) continue;
+    if (!bestFromSet && ((width > 0 && width < 260) || (height > 0 && height < 160))) continue;
     addImg(rawSrc, alt, "figure");
     if (images.length >= 8) break;
   }
