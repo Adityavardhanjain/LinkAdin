@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeResearchQuality, isPrimaryArtifactUrl, verifyQuote } from "@/server/services/research/evidence";
 import { parseFeed } from "@/server/services/research/connectors/feed-parser";
-import { extractPage, pickBestSrcsetUrl } from "@/server/services/research/extract";
+import { extractPage, pickBestSrcsetUrl, unwrapImageOptimizerUrl } from "@/server/services/research/extract";
 import { isCleanEditorialImageDimension, parseImageHeaderDimensions } from "@/server/services/research/image-validator";
 import { computeEditDiff, aggregateRemovedPhrases } from "@/server/services/writing/edit-diff";
 import { appendSources, buildWriterSystemPrompt, buildWriterUserPrompt, sanitizePostBody, selectNextCadence } from "@/server/services/writing/prompts";
@@ -116,6 +116,21 @@ describe("extractPage", () => {
 
     const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0, 0, 0, 0]);
     expect(parseImageHeaderDimensions(webp)?.format).toBe("webp");
+  });
+
+  it("unwraps Astro /_image and Next.js /_next/image optimizer URLs to underlying PNG/JPEG assets", () => {
+    expect(
+      unwrapImageOptimizerUrl(
+        "https://blog.cloudflare.com/_image?href=https%3A%2F%2Fblog.cloudflare.com%2F_emdash%2Fapi%2Fmedia%2Ffile%2Fdiagram.png&w=2400&f=webp",
+        "https://blog.cloudflare.com/post/",
+      ),
+    ).toBe("https://blog.cloudflare.com/_emdash/api/media/file/diagram.png");
+    expect(
+      unwrapImageOptimizerUrl(
+        "https://vercel.com/_next/image?url=%2Fstatic%2Fchart.jpg&w=1200&q=75",
+        "https://vercel.com/blog/post",
+      ),
+    ).toBe("https://vercel.com/static/chart.jpg");
   });
 });
 

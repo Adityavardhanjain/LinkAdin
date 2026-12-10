@@ -91,6 +91,27 @@ export function pickBestSrcsetUrl(srcset: string): string | null {
   return candidates[0].url;
 }
 
+/**
+ * Unwraps Astro (`/_image?href=...&f=webp`) and Next.js (`/_next/image?url=...`)
+ * optimizer URLs back to their underlying PNG/JPEG/GIF asset so LinkedIn's
+ * `/rest/images` upload never gets stuck on a forced-WebP wrapper.
+ */
+export function unwrapImageOptimizerUrl(absUrl: string, baseUrl: string): string {
+  try {
+    const u = new URL(absUrl);
+    if (u.pathname === "/_image" || u.pathname === "/_next/image") {
+      const inner = u.searchParams.get("href") ?? u.searchParams.get("url");
+      if (inner) {
+        const resolved = new URL(inner, baseUrl).toString();
+        if (/^https?:\/\//i.test(resolved)) return resolved;
+      }
+    }
+    return absUrl;
+  } catch {
+    return absUrl;
+  }
+}
+
 function isCandidateImageUrl(url: string): boolean {
   if (!/^https?:\/\//.test(url)) return false;
   if (SKIP_IMAGE_RE.test(url)) return false;
@@ -124,7 +145,8 @@ export function extractPage(html: string, baseUrl: string, maxChars = 24000): Ex
   const addImg = (raw: string | null, alt: string, source: ExtractedImage["source"]) => {
     if (!raw) return;
     try {
-      const abs = new URL(decodeEntities(raw.trim()), baseUrl).toString();
+      const resolved = new URL(decodeEntities(raw.trim()), baseUrl).toString();
+      const abs = unwrapImageOptimizerUrl(resolved, baseUrl);
       if (!isCandidateImageUrl(abs) || seenImg.has(abs)) return;
       seenImg.add(abs);
       images.push({ url: abs, alt: normalizeWhitespace(alt).slice(0, 200), source });

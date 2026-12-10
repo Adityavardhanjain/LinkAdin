@@ -146,8 +146,8 @@ RULES
 4. "hashtags": 2–4 relevant hashtags without "#", each with a short reason.
 5. "mentions": choose only from ACCOUNT CANDIDATES ("A#") that are named in and central to the post (0–2, may be empty).
 6. "selected_image_ref": choose the single best authentic visual ("I1", "I2", ...) from CANDIDATE SOURCE IMAGES to accompany the post on LinkedIn:
-   - Prefer genuine, high-attention visuals from the primary source: real space/hardware/science photography, real product UI screenshots, or clean technical architecture/system flow diagrams ("[figure]") that directly illustrate the mechanism discussed in the post.
-   - Reject generic corporate logos, office building photos, conference banners, or plain text title cards — return null if no candidate is a strong visual.
+   - Prefer genuine, high-attention visuals from the primary source: real hardware/product/science photography, real product UI screenshots, or clean technical architecture/system flow diagrams ("article figure/diagram") that directly illustrate the mechanism discussed in the post.
+   - If no inline diagram or photo exists, an article-specific official launch graphic or featured hero illustration (>= 1000px wide, bespoke to this story) is acceptable. Reject bare standalone corporate wordmarks, author headshots, office buildings, or unrelated related-post thumbnails naming a different topic — return null only when no candidate fits.
 7. "visual_card": fallback minimal editorial poster used ONLY when "selected_image_ref" is null (no real photo or diagram exists). Keep headline sharp (<= 64 chars), subheadline concise (<= 110 chars), optional hero_stat from [VERIFIED] findings only, and zero em/en dashes.
 8. "format": keep the requested format unless project_update was requested without project facts in AUTHOR CONTEXT (in which case use "technical_insight").
 

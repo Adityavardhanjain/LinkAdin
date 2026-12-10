@@ -315,6 +315,7 @@ export async function generateDraft(ctx: PipelineCtx, topicId: string, opts: Gen
       writerModel,
       metadataModel,
       format,
+      cadenceId: cadence.id,
       existing,
       refMap: inputs.refMap,
       pillarHashtags: inputs.pillar?.default_hashtags ?? [],
@@ -336,6 +337,7 @@ export async function generateDraft(ctx: PipelineCtx, topicId: string, opts: Gen
         writerModel: rwModel,
         metadataModel: rmModel,
         format,
+        cadenceId: cadence.id,
         existing: current,
         refMap: inputs.refMap,
         pillarHashtags: inputs.pillar?.default_hashtags ?? [],
@@ -367,6 +369,7 @@ async function persistDraft(
     writerModel: string;
     metadataModel: string;
     format: PostFormat;
+    cadenceId: string;
     existing: Draft | null;
     refMap: Map<string, MentionCandidate>;
     pillarHashtags: string[];
@@ -406,6 +409,7 @@ async function persistDraft(
     writer_model: p.writerModel,
     metadata_model: p.metadataModel,
     requested_format: p.format,
+    cadence_id: p.cadenceId,
     manual_request: p.manual,
     topic_score: p.topic.total_score,
     topic_eligible: p.topic.eligible,
@@ -413,6 +417,7 @@ async function persistDraft(
     reference_sample_count: p.referenceSampleCount,
     missing_voice_data: !p.hadPersonalContext || p.referenceSampleCount < 5,
     image_origin: keepManualExisting ? "manual" : autoPicked ? "primary_source" : "fallback_poster",
+    image_dimensions: autoPicked?.width && autoPicked?.height ? `${autoPicked.width}x${autoPicked.height}` : undefined,
     visual_card: visualCard,
   };
 

@@ -10,8 +10,7 @@ function pickModel(cfg: LlmConfig, purpose: CompletionRequest["purpose"]): strin
   return cfg.model;
 }
 
-async function postJson(url: string, headers: Record<string, string>, body: unknown, timeoutMs: number) {
-  const maxAttempts = 3;
+async function postJson(url: string, headers: Record<string, string>, body: unknown, timeoutMs: number, maxAttempts = 3) {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let res: Response;
     try {
@@ -90,10 +89,11 @@ async function anthropicComplete(cfg: LlmConfig, req: CompletionRequest): Promis
 }
 
 const GEMINI_FALLBACK_MODELS = [
-  "gemini-3.6-flash",
-  "gemini-3.5-flash",
-  "gemini-3.5-flash-lite",
   "gemini-3-flash-preview",
+  "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-3.7-flash",
+  "gemini-3.6-flash",
 ];
 
 /**
@@ -124,13 +124,17 @@ async function geminiComplete(cfg: LlmConfig, req: CompletionRequest): Promise<C
   };
 
   let lastErr: unknown;
-  for (const model of modelsToTry) {
+  for (let idx = 0; idx < modelsToTry.length; idx++) {
+    const model = modelsToTry[idx];
+    const perModelTimeout = idx === 0 ? cfg.timeoutMs : Math.min(cfg.timeoutMs, 20_000);
+    const perModelAttempts = idx === 0 ? 2 : 1;
     try {
       const data = await postJson(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         { "x-goog-api-key": cfg.apiKey },
         body,
-        cfg.timeoutMs,
+        perModelTimeout,
+        perModelAttempts,
       );
       const candidates = data.candidates as { content?: { parts?: { text?: string; thought?: boolean }[] } }[] | undefined;
       const text = candidates?.[0]?.content?.parts
