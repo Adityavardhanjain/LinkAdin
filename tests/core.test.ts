@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { computeResearchQuality, isPrimaryArtifactUrl, verifyQuote } from "@/server/services/research/evidence";
 import { parseFeed } from "@/server/services/research/connectors/feed-parser";
 import { extractPage, pickBestSrcsetUrl, unwrapImageOptimizerUrl } from "@/server/services/research/extract";
+import { findEditorialPhoto, simplifyPhotoQuery } from "@/server/services/research/editorial-photo";
 import { isCleanEditorialImageDimension, parseImageHeaderDimensions } from "@/server/services/research/image-validator";
 import { computeEditDiff, aggregateRemovedPhrases } from "@/server/services/writing/edit-diff";
 import { appendSources, buildWriterSystemPrompt, buildWriterUserPrompt, sanitizePostBody, selectNextCadence } from "@/server/services/writing/prompts";
@@ -131,6 +132,48 @@ describe("extractPage", () => {
         "https://vercel.com/blog/post",
       ),
     ).toBe("https://vercel.com/static/chart.jpg");
+  });
+
+  it("simplifies noisy topic titles into 2-3 visual nouns and resolves validated Openverse photos", async () => {
+    expect(simplifyPhotoQuery("GPT-6.3 Astra: Introducing New 3D Modeling & Animation Workflows")).toBe("astra 3d modeling");
+    expect(simplifyPhotoQuery("3d animation")).toBe("3d animation");
+
+    const png = new Uint8Array(24);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    const pv = new DataView(png.buffer);
+    pv.setUint32(16, 1280, false);
+    pv.setUint32(20, 720, false);
+
+    const fakeFetch: typeof fetch = async (input) => {
+      const u = typeof input === "string" ? input : input.toString();
+      if (u.startsWith("https://api.openverse.org/")) {
+        return new Response(
+          JSON.stringify({
+            results: [
+              { title: "Screenshot of terminal", url: "https://cdn.ex/shot.png", width: 1200, height: 800 },
+              { title: "Vibrant 3D Studio Render", url: "https://cdn.ex/render.png", width: 1280, height: 720 },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (u === "https://cdn.ex/render.png") {
+        return new Response(png, {
+          status: 206,
+          headers: { "content-type": "image/png", "content-length": String(png.byteLength) },
+        });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const photo = await findEditorialPhoto("3d animation", { fetchImpl: fakeFetch, pexelsApiKey: "", unsplashAccessKey: "" });
+    expect(photo).toMatchObject({
+      url: "https://cdn.ex/render.png",
+      alt: "Vibrant 3D Studio Render",
+      width: 1280,
+      height: 720,
+      format: "png",
+    });
   });
 });
 

@@ -147,11 +147,12 @@ RULES
 5. "mentions": choose only from ACCOUNT CANDIDATES ("A#") that are named in and central to the post (0–2, may be empty).
 6. "selected_image_ref": choose the single best authentic visual ("I1", "I2", ...) from CANDIDATE SOURCE IMAGES to accompany the post on LinkedIn:
    - Prefer genuine, high-attention visuals from the primary source: real hardware/product/science photography, real product UI screenshots, or clean technical architecture/system flow diagrams ("article figure/diagram") that directly illustrate the mechanism discussed in the post.
-   - If no inline diagram or photo exists, an article-specific official launch graphic or featured hero illustration (>= 1000px wide, bespoke to this story) is acceptable. Reject bare standalone corporate wordmarks, author headshots, office buildings, or unrelated related-post thumbnails naming a different topic — return null only when no candidate fits.
-7. "visual_card": high-contrast editorial infographic card used ONLY when "selected_image_ref" is null (no real photo or diagram exists). Populate it completely:
+   - If no inline diagram or photo exists, an article-specific official launch graphic or featured hero illustration (>= 1000px wide, bespoke to this story) is acceptable. Reject bare standalone corporate wordmarks, author headshots, office buildings, surreal/joke AI meme animals, or unrelated related-post thumbnails naming a different topic — return null when no candidate fits.
+7. "image_search_query": a 2–3 word concrete, colorful, recognizable real-world visual subject (e.g. "3d animation", "silicon microchip", "cinema camera", "server rack", "robotics lab", "rocket launch") used to fetch a vibrant editorial photo whenever "selected_image_ref" is null.
+8. "visual_card": fallback infographic card used only if neither a primary image nor an editorial photo resolves. Populate it completely:
    - Use "layout": "comparison" with both "old_way" and "new_way" (2–3 concise points each) when the post contrasts two approaches; otherwise use "flow", "stats", or "cheat_sheet" with 2–3 sharp "items" and optional "hero_stat" (numbers from [VERIFIED] findings only).
    - Keep headline punchy (<= 60 chars), subheadline concise (<= 110 chars), and zero em/en dashes.
-8. "format": keep the requested format unless project_update was requested without project facts in AUTHOR CONTEXT (in which case use "technical_insight").
+9. "format": keep the requested format unless project_update was requested without project facts in AUTHOR CONTEXT (in which case use "technical_insight").
 
 OUTPUT — return a single JSON object:
 {
@@ -159,6 +160,7 @@ OUTPUT — return a single JSON object:
   "format": "technical_insight | research_breakdown | project_update | commentary",
   "source_ids": ["S1"],
   "selected_image_ref": "I1 or null",
+  "image_search_query": "2-3 word concrete photo subject",
   "claims": [{"claim": "each factual claim in post", "source_id": "S#"}],
   "hashtags": [{"tag": "NoHashSign", "reason": "why it fits this post"}],
   "mentions": [{"ref": "A#", "reason": "why this account is central"}],

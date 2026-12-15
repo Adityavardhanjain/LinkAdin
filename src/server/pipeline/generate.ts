@@ -5,6 +5,7 @@ import { POST_FORMATS } from "@/lib/types";
 import { startOfDayInTz } from "@/lib/dates";
 import type { VisualCardSpec } from "@/server/services/publishing/card-image";
 import { findMentionCandidates, sanitizeHashtags, validateMentions, type MentionCandidate } from "@/server/services/hashtags-mentions";
+import { findEditorialPhoto } from "@/server/services/research/editorial-photo";
 import {
   buildPostMetadataSystemPrompt,
   buildPostMetadataUserPrompt,
@@ -74,6 +75,7 @@ export const writerSchema = z.object({
   post: z.string().min(100).max(6000),
   source_ids: z.array(z.string()).max(6).default([]),
   selected_image_ref: z.string().max(16).nullable().optional().catch(null),
+  image_search_query: z.string().max(80).nullable().optional().catch(null),
   claims: z.array(z.object({ claim: z.string().max(800), source_id: z.string().nullable().optional() })).max(40).default([]),
   hashtags: z.array(z.object({ tag: z.string().max(60), reason: z.string().max(400).default("") })).max(8).default([]),
   mentions: z.array(z.object({ ref: z.string(), reason: z.string().max(400).default("") })).max(6).default([]),
@@ -399,10 +401,19 @@ async function persistDraft(
       : refMatch ?? candidateImages.find((im) => im.sourceId === "S1" && im.kind === "figure") ?? candidateImages.find((im) => im.sourceId === "S1") ?? null;
 
   const keepManualExisting = p.existing?.image_url && p.existing?.generation_meta?.image_origin === "manual";
-  const imageUrl = keepManualExisting ? p.existing!.image_url : autoPicked?.url ?? null;
+  let editorialPhoto = null;
+  if (!keepManualExisting && !autoPicked) {
+    try {
+      editorialPhoto = await findEditorialPhoto(p.out.image_search_query || p.topic.title);
+    } catch {
+      editorialPhoto = null;
+    }
+  }
+  const chosenImage = autoPicked ?? editorialPhoto;
+  const imageUrl = keepManualExisting ? p.existing!.image_url : chosenImage?.url ?? null;
   const imageAlt = keepManualExisting
     ? p.existing!.image_alt
-    : (autoPicked?.alt?.trim() || p.out.title || p.topic.title).slice(0, 120);
+    : (chosenImage?.alt?.trim() || p.out.title || p.topic.title).slice(0, 120);
 
   const meta = {
     model: p.writerModel,
@@ -416,8 +427,9 @@ async function persistDraft(
     had_personal_context: p.hadPersonalContext,
     reference_sample_count: p.referenceSampleCount,
     missing_voice_data: !p.hadPersonalContext || p.referenceSampleCount < 5,
-    image_origin: keepManualExisting ? "manual" : autoPicked ? "primary_source" : "fallback_poster",
-    image_dimensions: autoPicked?.width && autoPicked?.height ? `${autoPicked.width}x${autoPicked.height}` : undefined,
+    image_origin: keepManualExisting ? "manual" : autoPicked ? "primary_source" : editorialPhoto ? "editorial_photo" : "fallback_poster",
+    image_dimensions: chosenImage?.width && chosenImage?.height ? `${chosenImage.width}x${chosenImage.height}` : undefined,
+    image_search_query: p.out.image_search_query ?? undefined,
     visual_card: visualCard,
   };
 
