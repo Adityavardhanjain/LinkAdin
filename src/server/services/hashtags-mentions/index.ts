@@ -3,7 +3,7 @@ import { containsPhrase, normalizeForMatch } from "@/lib/text";
 
 /**
  * Hashtags & mentions. The model may only *propose*; these functions enforce
- * the rules: 2–4 well-formed hashtags, and mentions only for registry accounts
+ * the rules: 4–6 targeted hashtags, and mentions only for registry accounts
  * that genuinely appear in the source material or post.
  */
 
@@ -12,7 +12,7 @@ export interface ProposedHashtag {
   reason: string;
 }
 
-export function sanitizeHashtags(proposed: ProposedHashtag[], fallback: string[] = [], min = 2, max = 4): ProposedHashtag[] {
+export function sanitizeHashtags(proposed: ProposedHashtag[], fallback: string[] = [], min = 4, max = 6): ProposedHashtag[] {
   const out: ProposedHashtag[] = [];
   const seen = new Set<string>();
   const push = (raw: string, reason: string) => {

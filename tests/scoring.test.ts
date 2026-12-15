@@ -111,11 +111,13 @@ describe("heuristics", () => {
     expect(lowered.research_quality).toBeLessThan(85);
   });
 
-  it("computes trending momentum from Hacker News traction, multi-outlet coverage, and <24h freshness", () => {
+  it("computes trending momentum from Hacker News traction, multi-outlet coverage, <24h freshness, and mainstream tech buzz", () => {
     const hot = computeTrendingSignal({ hnPoints: 620, hnComments: 280, crossSourceCount: 2, ageHours: 14 });
     const quiet = computeTrendingSignal({ hnPoints: null, hnComments: null, crossSourceCount: 0, ageHours: 96 });
+    const buzzOnly = computeTrendingSignal({ hnPoints: null, hnComments: null, crossSourceCount: 0, ageHours: 36, title: "Claude users demand clearer safety controls" });
     expect(hot).toBeGreaterThanOrEqual(80);
     expect(quiet).toBe(0);
+    expect(buzzOnly).toBe(24);
   });
 });
 

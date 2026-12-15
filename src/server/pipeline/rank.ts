@@ -45,8 +45,8 @@ Rate each candidate topic from 0-100 on:
 - novelty: timeliness and news momentum RIGHT NOW — major AI model/product launches, trending developer tools, notable Big Tech or startup moves, major cloud/security outages or postmortems, open-source shifts, or hardware breakthroughs happening in the last 24-72 hours.
 - technical_depth: is there concrete substance, a real product/engineering trade-off, or an interesting mechanism worth unpacking intelligently (not empty PR fluff)?
 - discussion_potential (CRITICAL — score strictly for LINKEDIN REPOSTS, COMMENTS & LIKES IN TECH):
-  * Score 88-100 for stories that the broad tech crowd on LinkedIn immediately cares about TODAY: major moves from OpenAI, Anthropic, Google, Meta, Apple, Microsoft, NVIDIA, Cloudflare, GitHub, Cursor, or viral open-source/dev-tool stories, big security/outage lessons, or shifts changing how engineers build and ship software. Pay strong attention to TRENDING SIGNALS (high Hacker News points/comments or multiple outlets covering the story).
-  * Score 55-75 for solid but narrower single-company internal infra posts or routine science/space updates that are interesting to specialists but not top-of-mind across tech feeds today.
+  * Score 90-100 for topical, buzzy mainstream tech stories with real substance behind the headline that the broad tech crowd on LinkedIn actively debates TODAY: frontier AI launches (GPT/OpenAI, Claude/Anthropic, Gemini/Google, DeepSeek, Llama/Meta), major Apple/NVIDIA/Microsoft/GitHub/Cloudflare/Cursor shifts, big security breaches/outages, or viral open-source dev tools. Pay strong attention to TRENDING SIGNALS (high Hacker News points/comments or multiple outlets covering the story).
+  * Score 55-72 for solid but narrower single-company internal infrastructure posts or routine science/space updates that are interesting to specialists but not top-of-mind across tech feeds today.
   * Score <= 25 for dry academic benchmarks, obscure research model names, minor point-release changelogs, or routine corporate press releases with no debate angle.
 - relevance: fit with the author's tech-first pillars.
 - evidence_strength: concrete facts, numbers, or primary technical details in the excerpt.
@@ -119,7 +119,7 @@ export async function runRanking(ctx: PipelineCtx, opts: { limit?: number; asses
     const hnComments = typeof prior.hnComments === "number" ? prior.hnComments : null;
     const crossSourceCount = crossSourceMap.get(topic.id) ?? 0;
     const ageHours = topic.published_at ? (now.getTime() - new Date(topic.published_at).getTime()) / 3_600_000 : null;
-    const trendingBoost = computeTrendingSignal({ hnPoints, hnComments, crossSourceCount, ageHours });
+    const trendingBoost = computeTrendingSignal({ hnPoints, hnComments, crossSourceCount, ageHours, title: topic.title });
     // High-traction Hacker News stories have minimal feed summaries ("Discussed on Hacker News..."); give them a floor relevance so the LLM assesses them.
     const effectiveRelevance = hnPoints && hnPoints >= 250 ? Math.max(rel.score, 45) : rel.score;
     const dims = prescoreDimensions({

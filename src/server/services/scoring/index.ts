@@ -83,7 +83,7 @@ export function computeRelevance(
 }
 
 export function credibilityScore(credibility: Credibility, opts: { preprint?: boolean } = {}): number {
-  const base = credibility === "primary" ? 85 : credibility === "reputable" ? 70 : 45;
+  const base = credibility === "primary" ? 85 : credibility === "reputable" ? 76 : 45;
   return clamp(base - (opts.preprint ? 10 : 0));
 }
 
@@ -125,12 +125,16 @@ export function prescoreDimensions(i: PrescoreInput): Partial<Record<ScoreDimens
   };
 }
 
-/** Computes a 0..100 live momentum score from Hacker News traction and cross-outlet coverage. */
+const MAINSTREAM_TECH_BUZZ_RE =
+  /\b(openai|chatgpt|gpt-?\d|anthropic|claude|gemini|deepmind|deepseek|apple|iphone|nvidia|meta|llama|microsoft|copilot|google|cursor|github|cloudflare|spacex|starship|breach|zero[- ]day|outage|open[- ]source|coding agent)\b/i;
+
+/** Computes a 0..100 live momentum score from Hacker News traction, cross-outlet coverage, recency, and mainstream tech buzz. */
 export function computeTrendingSignal(opts: {
   hnPoints?: number | null;
   hnComments?: number | null;
   crossSourceCount?: number;
   ageHours?: number | null;
+  title?: string;
 }): number {
   let score = 0;
   const pts = opts.hnPoints ?? 0;
@@ -152,6 +156,9 @@ export function computeTrendingSignal(opts: {
   if (typeof opts.ageHours === "number" && opts.ageHours >= 0) {
     if (opts.ageHours <= 24) score += 18;
     else if (opts.ageHours <= 48) score += 10;
+  }
+  if (opts.title && MAINSTREAM_TECH_BUZZ_RE.test(opts.title)) {
+    score += 14;
   }
   return clamp(score, 0, 100);
 }

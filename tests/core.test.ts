@@ -394,10 +394,16 @@ describe("writing helpers", () => {
 });
 
 describe("hashtags & mentions", () => {
-  it("keeps 2–4 well-formed unique hashtags and tops up from pillar defaults", () => {
-    expect(sanitizeHashtags([{ tag: "#LLM", reason: "core" }, { tag: "llm", reason: "dup" }, { tag: "Data Engineering!", reason: "" }, { tag: "#1bad", reason: "" }], ["MachineLearning"]).map((h) => h.tag)).toEqual(["LLM", "DataEngineering"]);
-    expect(sanitizeHashtags([], ["A1", "B2", "C3"]).length).toBe(2);
-    expect(sanitizeHashtags(["a1", "b2", "c3", "d4", "e5"].map((t) => ({ tag: t, reason: "r" }))).length).toBe(4);
+  it("keeps 4–6 well-formed unique hashtags and tops up from pillar defaults", () => {
+    expect(
+      sanitizeHashtags(
+        [{ tag: "#LLM", reason: "core" }, { tag: "llm", reason: "dup" }, { tag: "Data Engineering!", reason: "" }, { tag: "#1bad", reason: "" }],
+        ["MachineLearning", "AI", "TechNews", "Extra"],
+      ).map((h) => h.tag),
+    ).toEqual(["LLM", "DataEngineering", "MachineLearning", "AI"]);
+    expect(sanitizeHashtags([], ["A1", "B2", "C3", "D4", "E5"]).length).toBe(4);
+    expect(sanitizeHashtags(["a1", "b2", "c3", "d4", "e5", "f6", "g7"].map((t) => ({ tag: t, reason: "r" }))).length).toBe(6);
+    expect(sanitizeHashtags([], ["A1", "B2", "C3"], 2, 4).length).toBe(2);
   });
 
   const acct = (o: Partial<AccountRegistryEntry>): AccountRegistryEntry => ({ id: "a", user_id: "u", name: "ISRO", entity_type: "organization", aliases: ["Indian Space Research Organisation"], linkedin_url: "https://www.linkedin.com/company/isro", entity_urn: null, urn_verified: false, urn_verification_note: null, topics: ["space"], reason: "Agency", active: true, ...o });

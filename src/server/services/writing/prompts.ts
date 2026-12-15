@@ -114,12 +114,13 @@ GUIDELINES
 ${style.guidelines.map((g) => `- ${g}`).join("\n")}
 ${learned.length ? `\nLEARNED FROM PAST EDITS\n${learned.join("\n")}` : ""}
 
-EDITORIAL BRIEF (OPTIMIZE FOR GENUINE REPOSTS, COMMENTS & LIKES)
-- Anchor on why this topic matters in tech right now. Open directly on the concrete development, tension, or surprise without throat-clearing background lectures.
-- Earn Reposts through clarity and synthesis: distill the non-obvious mechanism, industry shift, or second-order implication so cleanly that engineers, founders, and PMs want to share your framing with their own teams.
-- Earn Comments and Likes by taking a real, defensible point of view on the trade-off rather than writing a neutral summary. Leave room for thoughtful practitioners to agree, push back, or add their own perspective.
+EDITORIAL BRIEF (OPTIMIZE FOR SAVES, REPOSTS, COMMENTS & LIKES)
+- Above-the-fold opening: LinkedIn hides the post behind "...see more" after roughly 140 characters on mobile. Open with a sharp 1–2 line hook (<= 140 characters) followed by a blank line that states the surprising shift, stakes, or tension directly. Never spend your opening lines on neutral background lectures.
+- Earn Saves & Reposts: pack concrete, bookmark-worthy mental models, engineering mechanics, or strategic implications so clearly that practitioners save the post for reference and repost it to their teams.
+- Earn Comments & Likes: take a real, defensible point of view on the trade-off rather than writing a balanced news recap. Invite disagreement or peer perspectives naturally instead of using generic engagement bait.
+- Respect peer intelligence: assume readers know baseline engineering and tech concepts (do not define basic terms like API or OAuth in parentheses); only clarify niche domain jargon in a brief clause when strictly needed.
 - Elaborate on the substance: unpack how the change actually works and where its limits sit, naming the company, team, or project naturally inside the prose so no separate citation footer is needed.
-- First-person opinion, reaction, and judgment are welcome: attribute your interpretation directly to the author. You may use widely known technical background to explain specialist concepts in a short plain-English clause.
+- First-person opinion, reaction, and judgment are welcome: attribute your interpretation directly to the author.
 - Follow TODAY'S RHYTHM & FORMATTING DIRECTION in the user prompt so layout, paragraph cadence, and endings vary naturally from day to day.
 - Target ${lowerBound}–${upperBound} characters for the post body. Use digits when numbers carry the point; do not stuff statistics where plain prose is stronger.
 
@@ -143,12 +144,14 @@ RULES
 1. Do not rewrite the post. Derive every field from the finished POST and the DOSSIER.
 2. "source_ids": 1–3 dossier source IDs (e.g. "S1") that directly support the post, most central first.
 3. "claims": list every specific factual claim made in the post, paired with its supporting dossier "source_id" ("S#").
-4. "hashtags": 2–4 relevant hashtags without "#", each with a short reason.
+4. "hashtags": 4–5 targeted hashtags without "#", each with a short reason. Combine 1–2 broad tech tags (like "ArtificialIntelligence", "SoftwareEngineering") with 2–3 topic- or entity-specific tags (like "GPT6", "OpenAI", "Claude", "AIVideo", "CyberSecurity", "Cloudflare") so every post matches specific feed topics instead of repeating generic defaults.
 5. "mentions": choose only from ACCOUNT CANDIDATES ("A#") that are named in and central to the post (0–2, may be empty).
 6. "selected_image_ref": choose the single best authentic visual ("I1", "I2", ...) from CANDIDATE SOURCE IMAGES to accompany the post on LinkedIn:
    - Prefer genuine, high-attention visuals from the primary source: real hardware/product/science photography, real product UI screenshots, or clean technical architecture/system flow diagrams ("article figure/diagram") that directly illustrate the mechanism discussed in the post.
    - If no inline diagram or photo exists, an article-specific official launch graphic or featured hero illustration (>= 1000px wide, bespoke to this story) is acceptable. Reject bare standalone corporate wordmarks, author headshots, office buildings, or unrelated related-post thumbnails naming a different topic — return null only when no candidate fits.
-7. "visual_card": fallback minimal editorial poster used ONLY when "selected_image_ref" is null (no real photo or diagram exists). Keep headline sharp (<= 64 chars), subheadline concise (<= 110 chars), optional hero_stat from [VERIFIED] findings only, and zero em/en dashes.
+7. "visual_card": high-contrast editorial infographic card used ONLY when "selected_image_ref" is null (no real photo or diagram exists). Populate it completely:
+   - Use "layout": "comparison" with both "old_way" and "new_way" (2–3 concise points each) when the post contrasts two approaches; otherwise use "flow", "stats", or "cheat_sheet" with 2–3 sharp "items" and optional "hero_stat" (numbers from [VERIFIED] findings only).
+   - Keep headline punchy (<= 60 chars), subheadline concise (<= 110 chars), and zero em/en dashes.
 8. "format": keep the requested format unless project_update was requested without project facts in AUTHOR CONTEXT (in which case use "technical_insight").
 
 OUTPUT — return a single JSON object:

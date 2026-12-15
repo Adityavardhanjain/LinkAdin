@@ -183,7 +183,7 @@ export async function addHashtag(ctx: PipelineCtx, draftId: string, tag: string,
   const clean = tag.replace(/^[#＃]+/, "").replace(/[^A-Za-z0-9]/g, "");
   if (!/^[A-Za-z][A-Za-z0-9]{1,49}$/.test(clean)) throw new Error("Hashtags must start with a letter and contain only letters and digits.");
   const { count } = await ctx.db.from("hashtag_suggestions").select("id", { count: "exact", head: true }).eq("draft_id", draftId).eq("accepted", true);
-  if ((count ?? 0) >= 4) throw new Error("Maximum of 4 hashtags.");
+  if ((count ?? 0) >= 6) throw new Error("Maximum of 6 hashtags.");
   const { error } = await ctx.db.from("hashtag_suggestions").upsert({ user_id: ctx.userId, draft_id: draftId, tag: clean, reason: reason || "Added manually.", accepted: true }, { onConflict: "draft_id,tag" });
   if (error) throw new Error(error.message);
   await invalidateApproval(ctx, draftId);

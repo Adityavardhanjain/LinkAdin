@@ -403,5 +403,29 @@ describe("4:5 portrait infographic renderer (1080x1350)", () => {
     expect(view.getUint32(16, false)).toBe(1080);
     expect(view.getUint32(20, false)).toBe(1350);
     expect(bytes.byteLength).toBeGreaterThan(20_000);
+
+    const flowBuf = await renderEditorialCardPng({
+      pillar: "Engineering and Building",
+      title: "Code-Driven Video Synthesis",
+      takeaway: "Generating scene animation scripts instead of pixels.",
+      sourceName: "Simon Willison",
+      spec: {
+        layout: "flow",
+        eyebrow: "AI ARCHITECTURE",
+        headline: "How Astra Animates Video via Code",
+        subheadline: "Replacing raw frame diffusion with deterministic scene code.",
+        hero_stat: null,
+        old_way: null,
+        new_way: null,
+        items: [
+          { badge: "01", title: "Static keyframes", detail: "Render high-detail reference stills first." },
+          { badge: "02", title: "Programmatic motion", detail: "Write Python or JS animation scripts between scenes." },
+        ],
+        footer_takeaway: "Code generation gives video models structural repeatability.",
+      },
+    });
+    const flowView = new DataView(flowBuf);
+    expect(flowView.getUint32(16, false)).toBe(1080);
+    expect(flowView.getUint32(20, false)).toBe(1350);
   });
 });
