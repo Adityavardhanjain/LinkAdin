@@ -9,7 +9,7 @@ const QUERY_STOPWORDS = new Set([
 ]);
 
 const SKIP_EDITORIAL_TITLE_RE =
-  /\b(screenshot|diagram|chart|black and white|monochrome|scan|scanned|page \d|sheet music|document)\b/i;
+  /\b(screenshot|diagram|chart|black and white|monochrome|scan|scanned|page \d|sheet music|document|corona|virus|covid|medical|disease|halloween|cute cat|circa 19\d\d)\b/i;
 
 /**
  * Strips punctuation, model version numbers, and filler words down to 2–3 concrete
@@ -107,7 +107,7 @@ async function searchOpenverse(
     const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(query)}&page_size=12&mature=false&aspect_ratio=wide,square&category=photograph,illustration`;
     const res = await fetchImpl(url, {
       headers: { "user-agent": userAgent, accept: "application/json" },
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(12000),
     });
     if (!res.ok) return [];
     const data = (await res.json()) as {
@@ -134,7 +134,7 @@ async function searchWikimediaCommons(
     const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=10&prop=imageinfo&iiprop=url|size|mime&format=json&gsrsearch=${encodeURIComponent(query)}`;
     const res = await fetchImpl(url, {
       headers: { "user-agent": userAgent, accept: "application/json" },
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(12000),
     });
     if (!res.ok) return [];
     const data = (await res.json()) as {
