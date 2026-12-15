@@ -79,7 +79,7 @@ export function aggregateEvaluation(i: AggregateInput): AggregateResult {
   const breakdown: EvaluationBreakdown = { ...b };
 
   // Deterministic style warnings cap style_match (the model may be generous).
-  const styleWarnings = i.rules.filter((r) => r.severity === "warn" && ["avoid_phrase", "generic_opening", "generic_closing", "emoji", "bullets", "exclamations", "markdown", "repetitive_conclusion", "em_dash", "spelled_percent", "structural_sameness"].includes(r.rule)).length;
+  const styleWarnings = i.rules.filter((r) => r.severity === "warn" && ["avoid_phrase", "generic_opening", "generic_closing", "emoji", "bullets", "dense_paragraph", "exclamations", "markdown", "repetitive_conclusion", "em_dash", "spelled_percent", "structural_sameness"].includes(r.rule)).length;
   breakdown.style_match = Math.max(0, Math.min(b.style_match, 100 - 8 * styleWarnings));
 
   // Factual support can't exceed the share of claims actually supported.
@@ -141,7 +141,7 @@ Do all of the following:
    - clarity: is the argument easy to follow in plain spoken English?
 3. fabricated_experience: true ONLY if the post claims the author personally built, tested, measured, deployed, used, worked on, or witnessed something in practice that is NOT stated in AUTHOR CONTEXT. First-person opinion, reaction, scepticism, or interpretation of the source is allowed and is NOT fabricated experience. Quote offending excerpts if present.
 4. sensitive_information: does it reveal confidential, private or security-sensitive information? Quote excerpts.
-5. is_mere_summary: true if it only restates the source without independent interpretation, explanation, or opinion.
+5. is_mere_summary: true if it only restates the source, OR if more than half the post simply recaps what the source announced/built rather than developing an original perspective or implication. Score originality and value_add below 60 and flag this in "issues" whenever the post reads primarily like news curation rather than original thinking.
 6. issues: concrete, actionable problems. suggested_fixes: concrete edits.
 
 Return JSON: {"claim_checks":[{"claim","verdict","source_id","note"}],"scores":{"factual_support","interpretation","value_add","style_match","originality","clarity"},"fabricated_experience":{"present","excerpts"},"sensitive_information":{"present","excerpts"},"is_mere_summary","issues":[],"suggested_fixes":[]}`;

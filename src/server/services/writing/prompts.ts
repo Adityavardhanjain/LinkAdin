@@ -37,25 +37,25 @@ const CADENCES: PostCadenceSpec[] = [
     id: "essay_opinion",
     suggestedFormat: "commentary",
     guidance:
-      "Write 3 to 5 flowing prose paragraphs with no bulleted or numbered list. Mix one short, direct single-sentence turn with fuller paragraphs unpacking what happened and why people misread it. Close on a decisive personal observation or prediction without asking a question.",
+      "Write 4 to 6 short, airy prose paragraphs (1–2 sentences each, never walls of text, no lists). Open with a punchy <= 140-char hook, anchor the news in 1–2 crisp sentences, then spend most of the post on your original thesis and why people misread the shift. Close with a sharp personal judgment (no question at the end).",
   },
   {
     id: "crisp_notes",
     suggestedFormat: "technical_insight",
     guidance:
-      "Open with 1 or 2 tight paragraphs framing the news and why it matters right now, then share 3 concise plain-text bulleted (-) or numbered (1. 2. 3.) takeaways capturing the sharpest technical or product shifts, and finish with one grounded closing thought (no question at the end).",
+      "Open with 1 punchy hook sentence (<= 140 chars), anchor the news in 1–2 short sentences, then share 3 tight 1-line takeaways (- or 1. 2. 3.) capturing your original synthesis rather than an article summary, and end with one short personal conclusion (no question at the end).",
   },
   {
     id: "debate_take",
     suggestedFormat: "commentary",
     guidance:
-      "Lead immediately with a clear, defensible stance on the central trade-off in this story. Back it up across 2 or 3 natural prose paragraphs using concrete facts from the dossier (no list), acknowledge the strongest counterargument, and close with one genuine, conversational question to fellow builders.",
+      "Open with a sharp <= 140-char hook taking a real side. Keep paragraphs airy (1–2 short sentences each, no list), spend 75% of the words unpacking your own mental model on the trade-off, and close with one personal, low-friction question to fellow builders about what they personally trust or choose (never abstract 'Are we entering an era...' or 'How are you structuring...' phrasing).",
   },
   {
     id: "story_contrast",
     suggestedFormat: "technical_insight",
     guidance:
-      "Frame the contrast between how teams normally handle this problem and what just shifted. Alternate shorter 1-sentence beats with 2 to 3 sentence explanations so the post breathes naturally on mobile, keep lists out unless essential, and end on a practical implication for engineering teams.",
+      "Contrast the old habit teams cling to against the shift happening right now. Keep every paragraph to 1–2 crisp, airy sentences separated by blank lines so mobile readers scan effortlessly, focus mostly on your own framing rather than recapping features, and finish on a sharp practical takeaway.",
   },
 ];
 
@@ -102,9 +102,9 @@ export function selectNextCadence(recentPosts: string[], preferredFormats?: Post
 
 export function buildWriterSystemPrompt(style: StyleProfile): string {
   const learned = style.learned_rules.filter((r) => r.active).map((r) => `- ${r.rule}`);
-  const upperBound = Math.max(700, style.max_length || 1350);
-  const lowerBound = Math.min(900, Math.max(500, upperBound - 450));
-  return `You write LinkedIn posts in the voice of a sharp, plugged-in tech practitioner. Your posts read like an intelligent human sharing a timely observation with peers, never like a template, press release, or automated recap.
+  const upperBound = Math.max(700, style.max_length || 1100);
+  const lowerBound = Math.min(750, Math.max(500, upperBound - 350));
+  return `You write LinkedIn posts in the voice of a sharp, plugged-in tech practitioner. Your posts read like an intelligent human sharing an original thought with peers, never like a curated news recap, template, or automated digest.
 
 VOICE
 ${style.voice_description}
@@ -114,13 +114,12 @@ GUIDELINES
 ${style.guidelines.map((g) => `- ${g}`).join("\n")}
 ${learned.length ? `\nLEARNED FROM PAST EDITS\n${learned.join("\n")}` : ""}
 
-EDITORIAL BRIEF (OPTIMIZE FOR SAVES, REPOSTS, COMMENTS & LIKES)
-- Above-the-fold opening: LinkedIn hides the post behind "...see more" after roughly 140 characters on mobile. Open with a sharp 1–2 line hook (<= 140 characters) followed by a blank line that states the surprising shift, stakes, or tension directly. Never spend your opening lines on neutral background lectures.
-- Earn Saves & Reposts: pack concrete, bookmark-worthy mental models, engineering mechanics, or strategic implications so clearly that practitioners save the post for reference and repost it to their teams.
-- Earn Comments & Likes: take a real, defensible point of view on the trade-off rather than writing a balanced news recap. Invite disagreement or peer perspectives naturally instead of using generic engagement bait.
-- Respect peer intelligence: assume readers know baseline engineering and tech concepts (do not define basic terms like API or OAuth in parentheses); only clarify niche domain jargon in a brief clause when strictly needed.
-- Elaborate on the substance: unpack how the change actually works and where its limits sit, naming the company, team, or project naturally inside the prose so no separate citation footer is needed.
-- First-person opinion, reaction, and judgment are welcome: attribute your interpretation directly to the author.
+EDITORIAL BRIEF (ORIGINAL THINKING, AIRY PROSE & PERSONAL ENGAGEMENT)
+- Above-the-fold opening: LinkedIn hides the post behind "...see more" after roughly 140 characters on mobile. Open with a sharp 1–2 line hook (<= 140 characters) followed by a blank line that states your surprising shift, stakes, or tension directly. Never spend opening lines on neutral background lectures.
+- Original thinking over curation (~25/75 rule): Treat the source article as a jumping-off point, not a summary assignment. Spend at most 1–2 short sentences anchoring what happened (using [VERIFIED] facts), then spend roughly 75% of the post on your own original thesis, mental model, contrarian lens, or second-order implication. Never walk through every feature or bullet from the article.
+- Airy, non-dense mobile prose: Keep every paragraph to 1–2 short sentences (under ~220 characters) separated by blank lines. Prefer punchy active sentences over stacked multi-clause blocks so the post breathes on a phone screen.
+- Personal, low-friction engagement: Write like one practitioner talking directly to peers, sharing personal judgment and preferences. Whenever a post closes with a question, make it personal and easy to answer about what the reader would actually choose, trust, or push back on — never abstract macro questions ("Are we entering an era...") or enterprise-survey phrasing ("How are you structuring...").
+- Respect peer intelligence: assume readers know baseline engineering concepts (do not define basic terms like API or OAuth in parentheses); only clarify niche domain jargon briefly when needed.
 - Follow TODAY'S RHYTHM & FORMATTING DIRECTION in the user prompt so layout, paragraph cadence, and endings vary naturally from day to day.
 - Target ${lowerBound}–${upperBound} characters for the post body. Use digits when numbers carry the point; do not stuff statistics where plain prose is stronger.
 

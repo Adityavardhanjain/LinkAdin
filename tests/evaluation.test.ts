@@ -11,9 +11,9 @@ const ctx: RuleContext = {
 
 const GOOD_POST = `A 2-bit quantized model that loses less than a point on long-context retrieval is a stronger result than it first sounds.
 
-The authors report that their method keeps per-channel scales in higher precision while quantizing everything else, and that this is what preserves accuracy on retrieval-heavy tasks. The interesting part is not the compression ratio itself but where the errors go: most of the degradation they measure shows up in arithmetic reasoning, not retrieval.
+The authors report keeping per-channel scales in higher precision to protect retrieval accuracy. Notably, almost all degradation shows up in arithmetic reasoning, not retrieval.
 
-That asymmetry suggests the usual single-number "accuracy drop" framing hides the real trade-off. If you serve a retrieval-heavy workload, aggressive quantization may be close to free; if you serve maths tutoring, it probably is not. It is also a preprint, and the benchmarks are the authors' own.
+That asymmetry suggests single-number accuracy drops hide the real trade-off. Retrieval workloads may pay little cost, while maths tutoring will likely suffer. It is also a preprint with self-reported benchmarks.
 
 The question worth watching is whether the same asymmetry holds once someone reproduces it on independent long-context suites.
 
@@ -36,6 +36,31 @@ describe("runRuleChecks", () => {
 
     const specificCloser = `${GOOD_POST.split("\n\n").slice(0, 3).join("\n\n")}\n\nWould you trade 1.2% arithmetic accuracy for a 4x KV-cache memory cut on your production retrieval cluster?`;
     expect(runRuleChecks(specificCloser, ctx).map((f) => f.rule)).not.toContain("generic_closing");
+  });
+
+  it("warns on dense paragraphs (> 280 chars) and impersonal macro closing questions, capping style_match", () => {
+    const wall = `${"Short sentence explaining a mechanism. ".repeat(8)}\n\nSecond short paragraph.`;
+    const wallFindings = runRuleChecks(wall, ctx);
+    expect(wallFindings.find((f) => f.rule === "dense_paragraph")?.severity).toBe("warn");
+
+    const agg = aggregateEvaluation({
+      llm: llm({ scores: { factual_support: 95, interpretation: 90, value_add: 90, style_match: 98, originality: 90, clarity: 90 } }),
+      rules: wallFindings.filter((f) => f.rule === "dense_paragraph"),
+      threshold: 80,
+      similarPublished: null,
+    });
+    expect(agg.breakdown.style_match).toBeLessThanOrEqual(92);
+
+    const macroCloser = `${GOOD_POST.split("\n\n").slice(0, 3).join("\n\n")}\n\nAre we moving toward a world where quantization replaces precision entirely?`;
+    expect(runRuleChecks(macroCloser, ctx).map((f) => f.rule)).toContain("generic_closing");
+
+    const surveyCloser = `${GOOD_POST.split("\n\n").slice(0, 3).join("\n\n")}\n\nHow are you structuring deployment rollouts for your cluster?`;
+    expect(runRuleChecks(surveyCloser, ctx).map((f) => f.rule)).toContain("generic_closing");
+
+    const personalCloser = `${GOOD_POST.split("\n\n").slice(0, 3).join("\n\n")}\n\nWould you actually ship 2-bit weights on user-facing chat, or keep it strictly for batch jobs?`;
+    const cleanRules = runRuleChecks(personalCloser, ctx).map((f) => f.rule);
+    expect(cleanRules).not.toContain("generic_closing");
+    expect(cleanRules).not.toContain("dense_paragraph");
   });
 
   it("blocks fabricated first-person experience (built/tested/measured/deployed/worked on) when no personal context exists", () => {

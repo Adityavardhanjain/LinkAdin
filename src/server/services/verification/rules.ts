@@ -101,6 +101,7 @@ const GENERIC_CLOSERS: RegExp[] = [
   /drop (a|your) comment/i,
   /(follow|repost|share) (me )?(for more|if you)/i,
   /what are your thoughts\??$/i,
+  /^(are we (moving toward|entering)|will the industry|how are you structuring)\b/i,
 ];
 
 /** First-person claims of having personally built, tested, measured, deployed, or worked on something (distinct from first-person opinion). */
@@ -165,6 +166,20 @@ export function runRuleChecks(content: string, ctx: RuleContext): RuleFinding[] 
   // Bullets (allow crisp 3-5 item takeaways/stats; only warn on excessive bullet walls)
   const bullets = (body.match(/^\s*([-•*▪●✅👉→]|\d+[.)])\s+/gmu) ?? []).length;
   if (bullets >= 8) findings.push({ rule: "bullets", severity: "warn", message: `${bullets} bullet lines — keep lists tight (3–5 items max).` });
+
+  // Dense wall-of-text paragraphs (> 280 chars on non-list prose)
+  const densePara = body
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .find((p) => p.length > 280 && !/^\s*([-•*▪●✅👉→]|\d+[.)])\s+/m.test(p));
+  if (densePara) {
+    findings.push({
+      rule: "dense_paragraph",
+      severity: "warn",
+      message: "Contains a dense paragraph (> 280 chars) — break into airy 1–2 sentence paragraphs for mobile readability.",
+      excerpt: densePara.slice(0, 120),
+    });
+  }
 
   // Opening
   const firstLine = body.split("\n").find((l) => l.trim())?.trim() ?? "";
