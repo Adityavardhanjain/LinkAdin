@@ -4,13 +4,37 @@ import { POST_FORMATS, type ContentPillar, type PostMetrics, type PublishedPost 
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { DataSourceBadge } from "@/components/badges";
 import { Badge, Card, CardBody, CardHeader, EmptyState, ExternalLink, Field, Input, Notice, PageHeader, Stat, Textarea } from "@/components/ui";
-import { addManualMetricsAction, importAnalyticsCsvAction } from "@/app/actions/analytics";
+import { addManualMetricsAction, importAnalyticsCsvAction, importAnalyticsXlsxAction } from "@/app/actions/analytics";
 import { learnNowAction } from "@/app/actions/pipeline";
 import type { ClickStats } from "@/server/services/publishing/click-tracker";
 
 export const metadata = { title: "Analytics" };
 
 type Agg = { posts: number; measured: number; withImpr: number; impressions: number; engagements: number };
+
+function mediaKindLabel(meta: Record<string, unknown> | null | undefined): string {
+  if (!meta) return "Card";
+  const car = meta.carousel as { pdf_url?: string } | undefined;
+  if (car?.pdf_url) return "Carousel";
+  const origin = String(meta.image_origin ?? "");
+  if (["primary_source", "editorial_photo", "editorial_illustration", "manual"].includes(origin)) return "Photo";
+  if (origin === "fallback_poster") return "Card";
+  return "Card";
+}
+
+function formatIstWeekdayTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-GB", {
+    timeZone: "Asia/Kolkata",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }) + " IST";
+}
 
 function hasMetrics(m: PostMetrics | undefined): boolean {
   if (!m) return false;
@@ -40,8 +64,11 @@ export default async function AnalyticsPage() {
   for (const m of (metrics ?? []) as PostMetrics[]) if (!latest.has(m.published_post_id)) latest.set(m.published_post_id, m);
 
   const clicksByDraft = new Map<string, ClickStats>();
+  const metaByDraft = new Map<string, Record<string, unknown>>();
   for (const d of drafts ?? []) {
-    const cs = ((d.generation_meta as Record<string, unknown> | null)?.click_stats as ClickStats | undefined);
+    const gm = (d.generation_meta as Record<string, unknown> | null) ?? null;
+    if (gm) metaByDraft.set(d.id as string, gm);
+    const cs = (gm?.click_stats as ClickStats | undefined);
     if (cs) clicksByDraft.set(d.id as string, cs);
   }
 
@@ -130,10 +157,25 @@ export default async function AnalyticsPage() {
 
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
-            <CardHeader title="Bulk import LinkedIn Analytics CSV" subtitle="Export Top Posts CSV from LinkedIn and paste rows to update multiple posts at once" />
-            <CardBody>
+            <CardHeader title="Import LinkedIn Analytics (.xlsx or CSV)" subtitle="Upload your LinkedIn → Analytics → Content → Export .xlsx file, or paste CSV rows" />
+            <CardBody className="space-y-5">
+              <ActionForm action={importAnalyticsXlsxAction} className="flex flex-wrap items-end gap-3 border-b border-line pb-4" resetOnSuccess>
+                <div className="min-w-[220px] flex-1">
+                  <Field label="LinkedIn Analytics Export (.xlsx)">
+                    <input
+                      type="file"
+                      name="file"
+                      accept=".xlsx"
+                      className="block w-full text-xs text-ink-soft file:mr-3 file:rounded-md file:border file:border-line file:bg-surface file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink hover:file:bg-stone-50"
+                    />
+                  </Field>
+                </div>
+                <SubmitButton size="sm" variant="primary" pendingText="Importing XLSX…">
+                  Upload &amp; import XLSX
+                </SubmitButton>
+              </ActionForm>
               <ActionForm action={importAnalyticsCsvAction} className="space-y-2" resetOnSuccess>
-                <Field label="CSV / TSV rows">
+                <Field label="Or paste CSV / TSV rows">
                   <Textarea
                     name="csv"
                     rows={2}
@@ -217,10 +259,12 @@ export default async function AnalyticsPage() {
               <thead className="border-b border-line text-left text-xs text-ink-faint">
                 <tr>
                   <th className="px-5 py-2 font-medium">Post</th>
+                  <th className="px-2 py-2 font-medium">Media</th>
                   <th className="px-2 py-2 text-right font-medium">Impr.</th>
                   <th className="px-2 py-2 text-right font-medium">Reactions</th>
                   <th className="px-2 py-2 text-right font-medium">Comments</th>
                   <th className="px-2 py-2 text-right font-medium">Reposts</th>
+                  <th className="px-2 py-2 text-right font-medium">Eng. rate</th>
                   <th className="px-2 py-2 text-right font-medium">Legacy clicks</th>
                   <th className="px-2 py-2 font-medium">Source</th>
                   <th className="px-5 py-2 font-medium">Metrics</th>
@@ -230,13 +274,15 @@ export default async function AnalyticsPage() {
                 {ps.map((p) => {
                   const m = latest.get(p.id);
                   const cs = p.draft_id ? clicksByDraft.get(p.draft_id) : undefined;
+                  const meta = p.draft_id ? metaByDraft.get(p.draft_id) : undefined;
+                  const er = engagementRate(m);
                   const measured = hasMetrics(m);
                   return (
                     <tr key={p.id} id={!measured ? undefined : `post-${p.id}`} className="align-top">
                       <td className="max-w-[280px] px-5 py-3">
                         <p className="line-clamp-2 text-ink">{p.content.split("\n")[0]}</p>
                         <p className="mt-0.5 text-xs text-ink-faint">
-                          {formatDate(p.published_at, tz)} · {p.method === "api" ? "API" : "manual"}
+                          {formatIstWeekdayTime(p.published_at)} · {p.method === "api" ? "API" : "manual"}
                           {p.post_url && (
                             <>
                               {" · "}
@@ -245,10 +291,12 @@ export default async function AnalyticsPage() {
                           )}
                         </p>
                       </td>
+                      <td className="px-2 py-3 text-xs text-ink-soft">{mediaKindLabel(meta)}</td>
                       <td className="px-2 py-3 text-right tabular-nums">{n(m?.impressions)}</td>
                       <td className="px-2 py-3 text-right font-medium tabular-nums text-ink">{n(m?.reactions)}</td>
                       <td className="px-2 py-3 text-right tabular-nums">{n(m?.comments)}</td>
                       <td className="px-2 py-3 text-right tabular-nums">{n(m?.reposts)}</td>
+                      <td className="px-2 py-3 text-right tabular-nums text-ink-soft">{er !== null ? `${er.toFixed(2)}%` : <span className="text-ink-faint">—</span>}</td>
                       <td className="px-2 py-3 text-right tabular-nums text-ink-faint">{cs?.unique_clicks ? cs.unique_clicks : "—"}</td>
                       <td className="px-2 py-3">
                         {m ? <DataSourceBadge source={m.data_source} /> : <Badge tone="warn">Unmeasured</Badge>}

@@ -2,9 +2,11 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { daysAgoIso, formatDate, relativeTime, startOfDayInTz } from "@/lib/dates";
 import type { Draft, PostMetrics, PublishedPost, ResearchRun, Topic } from "@/lib/types";
+import { addManualMetricsAction } from "@/app/actions/analytics";
+import { ActionForm, SubmitButton } from "@/components/action-form";
 import { DraftStatusBadge, TopicStatusBadge } from "@/components/badges";
 import { PipelineControls } from "@/components/pipeline-controls";
-import { Badge, Card, CardBody, CardHeader, EmptyState, ExternalLink, LinkButton, PageHeader, ScoreBadge, Stat } from "@/components/ui";
+import { Badge, Card, CardBody, CardHeader, EmptyState, ExternalLink, Input, LinkButton, PageHeader, ScoreBadge, Stat } from "@/components/ui";
 
 export const metadata = { title: "Overview" };
 
@@ -47,9 +49,18 @@ export default async function OverviewPage() {
     totalUniqueClicks += cs?.unique_clicks ?? 0;
   }
 
+  const twoWeeksAgo = daysAgoIso(14);
+  const recentPublished = await db
+    .from("published_posts")
+    .select("*")
+    .gte("published_at", twoWeeksAgo)
+    .order("published_at", { ascending: false })
+    .limit(10);
+
   const runRows = (runs.data ?? []) as ResearchRun[];
   const latestByPost = new Map<string, PostMetrics>();
   for (const m of (metrics.data ?? []) as PostMetrics[]) if (!latestByPost.has(m.published_post_id)) latestByPost.set(m.published_post_id, m);
+  const unmeasuredRecent = ((recentPublished.data ?? []) as PublishedPost[]).filter((p) => !latestByPost.has(p.id));
   const latest = [...latestByPost.values()];
   const sum = (k: keyof PostMetrics) => {
     const vals = latest.map((m) => m[k]).filter((v): v is number => typeof v === "number");
@@ -69,7 +80,7 @@ export default async function OverviewPage() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Topics discovered today" value={topicsToday.count ?? 0} hint={`${topicsWeek.count ?? 0} this week`} />
         {autopilot ? (
-          <Stat label="Scheduled queue" value={scheduledQueue.data?.length ?? 0} hint="Full autopilot ON (Mon–Fri 09:00)" />
+          <Stat label="Scheduled queue" value={scheduledQueue.data?.length ?? 0} hint="Full autopilot ON (Mon–Fri 08:45 IST)" />
         ) : (
           <Stat label="Drafts awaiting approval" value={pending.data?.length ?? 0} hint="Manual approval ON" />
         )}
@@ -79,11 +90,48 @@ export default async function OverviewPage() {
           value={impressions === null ? "—" : impressions.toLocaleString()}
           hint={
             impressions === null
-              ? "Enter post metrics on Analytics"
+              ? "Enter post metrics below or on Analytics"
               : `${engagements?.toLocaleString() ?? "—"} engagements${totalUniqueClicks > 0 ? ` · ${totalUniqueClicks.toLocaleString()} legacy clicks` : ""}`
           }
         />
       </div>
+
+      {unmeasuredRecent.length > 0 && (
+        <Card className="mt-6">
+          <CardHeader
+            title="Metrics needed"
+            subtitle="Quickly log impressions, reactions, comments, and reposts from your last 14 days so the optimizer can learn"
+            action={<Badge tone="warn">{unmeasuredRecent.length} unmeasured</Badge>}
+          />
+          <ul className="divide-y divide-line">
+            {unmeasuredRecent.slice(0, 4).map((p) => (
+              <li key={p.id} className="px-5 py-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="line-clamp-1 text-sm font-medium text-ink">{p.content.split("\n")[0]}</p>
+                  <span className="text-xs text-ink-faint">
+                    {formatDate(p.published_at, tz, true)}
+                    {p.post_url && (
+                      <>
+                        {" · "}
+                        <ExternalLink href={p.post_url}>Open on LinkedIn</ExternalLink>
+                      </>
+                    )}
+                  </span>
+                </div>
+                <ActionForm action={addManualMetricsAction} hidden={{ publishedPostId: p.id }} className="grid grid-cols-2 gap-2 sm:grid-cols-5" resetOnSuccess>
+                  <Input name="impressions" inputMode="numeric" placeholder="Impressions" className="h-8 text-xs" />
+                  <Input name="reactions" inputMode="numeric" placeholder="Reactions" className="h-8 text-xs" />
+                  <Input name="comments" inputMode="numeric" placeholder="Comments" className="h-8 text-xs" />
+                  <Input name="reposts" inputMode="numeric" placeholder="Reposts" className="h-8 text-xs" />
+                  <SubmitButton size="sm" variant="primary" className="h-8 w-full">
+                    Save metrics
+                  </SubmitButton>
+                </ActionForm>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">

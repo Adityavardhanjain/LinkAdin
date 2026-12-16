@@ -1,10 +1,14 @@
 "use server";
 
 import { userPipelineCtx } from "@/lib/auth";
+import { extractPostMetricRows, parseCsvRows, type ParsedPostMetricRow } from "@/lib/metrics-import";
+import { readXlsxSheets } from "@/lib/xlsx-lite";
 import { act, str, type ActionResult } from "@/server/action-util";
 import { runAnalyticsSync } from "@/server/pipeline/analytics";
+import type { PipelineCtx } from "@/server/pipeline/context";
 
 const METRIC_FIELDS = ["impressions", "members_reached", "reactions", "comments", "reposts", "profile_views"] as const;
+const MAX_XLSX_BYTES = 5 * 1024 * 1024;
 
 /** Manually entered metrics are stored with data_source = 'manual' and labelled as such everywhere. */
 export async function addManualMetricsAction(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
@@ -42,36 +46,41 @@ export async function syncLinkedInAnalyticsNowAction(): Promise<ActionResult> {
   }, ["/analytics", "/"]);
 }
 
-function splitCsvLine(line: string, delim: string): string[] {
-  const out: string[] = [];
-  let cur = "";
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        cur += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (ch === delim && !inQuotes) {
-      out.push(cur.trim());
-      cur = "";
-    } else {
-      cur += ch;
-    }
-  }
-  out.push(cur.trim());
-  return out;
-}
+async function importParsedMetricRows(ctx: PipelineCtx, parsedRows: ParsedPostMetricRow[], sourceLabel: string): Promise<number> {
+  const { data: posts } = await ctx.db
+    .from("published_posts")
+    .select("id, linkedin_post_urn, post_url, published_at")
+    .eq("user_id", ctx.userId)
+    .order("published_at", { ascending: false })
+    .limit(1000);
+  if (!posts?.length) throw new Error("No published posts found to match against.");
 
-function cleanInt(v: string | undefined): number | null {
-  if (!v) return null;
-  const cleaned = v.replace(/[, _"%]/g, "").trim();
-  if (!cleaned) return null;
-  const n = Number(cleaned);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+  let matched = 0;
+  for (const r of parsedRows) {
+    const digits = r.postUrl.match(/(\d{15,22})/)?.[1] ?? null;
+    const post = posts.find(
+      (p) =>
+        (digits && (p.linkedin_post_urn?.includes(digits) || p.post_url?.includes(digits))) ||
+        (p.post_url && r.postUrl && p.post_url.replace(/\/$/, "") === r.postUrl.replace(/\/$/, "")),
+    );
+    if (!post) continue;
+
+    // `post_metrics` has no dedicated `engagements` column; preserve it in notes when exported by LinkedIn XLSX.
+    const notes = r.engagements !== null ? `${sourceLabel} (engagements=${r.engagements})` : sourceLabel;
+    await ctx.db.from("post_metrics").insert({
+      user_id: ctx.userId,
+      published_post_id: post.id,
+      impressions: r.impressions,
+      members_reached: r.membersReached,
+      reactions: r.reactions,
+      comments: r.comments,
+      reposts: r.reposts,
+      data_source: "manual",
+      notes,
+    });
+    matched++;
+  }
+  return matched;
 }
 
 /**
@@ -83,78 +92,49 @@ export async function importAnalyticsCsvAction(_: ActionResult | null, fd: FormD
     const ctx = await userPipelineCtx();
     const raw = String(fd.get("csv") ?? "").trim();
     if (!raw) throw new Error("Paste CSV or tab-separated rows from your LinkedIn Analytics export.");
-
-    const { data: posts } = await ctx.db
-      .from("published_posts")
-      .select("id, linkedin_post_urn, post_url, published_at")
-      .eq("user_id", ctx.userId)
-      .order("published_at", { ascending: false })
-      .limit(1000);
-    if (!posts?.length) throw new Error("No published posts found to match against.");
-
-    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const delim = lines[0]?.includes("\t") ? "\t" : ",";
-    const rows = lines.map((l) => splitCsvLine(l, delim));
-
-    // Detect header row (LinkedIn exports sometimes put notes above the header).
-    let headerIdx = rows.findIndex((r) => r.some((c) => /url|link|urn/i.test(c)) && r.some((c) => /impression/i.test(c)));
-    let colUrl = 0;
-    let colImpr = 1;
-    let colReact = 2;
-    let colComm = 3;
-    let colRepost = 4;
-    let colReach = -1;
-
-    if (headerIdx >= 0) {
-      const h = rows[headerIdx].map((c) => c.toLowerCase());
-      colUrl = h.findIndex((c) => /url|link|urn/.test(c));
-      colImpr = h.findIndex((c) => /impression/.test(c));
-      colReact = h.findIndex((c) => /reaction|like/.test(c));
-      colComm = h.findIndex((c) => /comment/.test(c));
-      colRepost = h.findIndex((c) => /repost|reshare|share/.test(c));
-      colReach = h.findIndex((c) => /member|reach|unique/.test(c));
-    } else {
-      headerIdx = -1;
-    }
-
-    let matched = 0;
-    for (let i = headerIdx + 1; i < rows.length; i++) {
-      const r = rows[i];
-      const urlCell = colUrl >= 0 ? r[colUrl] ?? "" : "";
-      const digits = urlCell.match(/(\d{15,22})/)?.[1] ?? null;
-      if (!digits && !urlCell.includes("linkedin.com")) continue;
-
-      const post = posts.find(
-        (p) =>
-          (digits && (p.linkedin_post_urn?.includes(digits) || p.post_url?.includes(digits))) ||
-          (p.post_url && urlCell && p.post_url.replace(/\/$/, "") === urlCell.replace(/\/$/, "")),
-      );
-      if (!post) continue;
-
-      const impressions = colImpr >= 0 ? cleanInt(r[colImpr]) : null;
-      const reactions = colReact >= 0 ? cleanInt(r[colReact]) : null;
-      const comments = colComm >= 0 ? cleanInt(r[colComm]) : null;
-      const reposts = colRepost >= 0 ? cleanInt(r[colRepost]) : null;
-      const members_reached = colReach >= 0 ? cleanInt(r[colReach]) : null;
-      if ([impressions, reactions, comments, reposts, members_reached].every((x) => x === null)) continue;
-
-      await ctx.db.from("post_metrics").insert({
-        user_id: ctx.userId,
-        published_post_id: post.id,
-        impressions,
-        members_reached,
-        reactions,
-        comments,
-        reposts,
-        data_source: "manual",
-        notes: "Imported from LinkedIn Analytics export",
-      });
-      matched++;
-    }
-
+    const parsedRows = extractPostMetricRows(parseCsvRows(raw));
+    const matched = await importParsedMetricRows(ctx, parsedRows, "Imported from LinkedIn CSV export");
     if (!matched) {
       throw new Error("No rows matched your published post URLs/URNs. Include a header or columns: Post URL, Impressions, Reactions, Comments, Reposts.");
     }
-    return `Imported metrics for ${matched} post(s). Sunday's optimization job will analyze all-time performance automatically.`;
+    return `Imported metrics for ${matched} post(s). Weekly optimization will analyze all-time performance automatically.`;
+  }, ["/analytics", "/"]);
+}
+
+/**
+ * Bulk-imports LinkedIn → Analytics → Content → Export `.xlsx` workbook
+ * (parses "TOP POSTS" side-by-side Impressions + Engagements tables and merges by Post URL).
+ */
+export async function importAnalyticsXlsxAction(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  return act(async () => {
+    const ctx = await userPipelineCtx();
+    const file = fd.get("file");
+    if (!(file instanceof File) || file.size === 0) throw new Error("Choose a LinkedIn Analytics .xlsx file to upload.");
+    if (!/\.xlsx$/i.test(file.name)) throw new Error("Only .xlsx files from LinkedIn Analytics export are supported.");
+    if (file.size > MAX_XLSX_BYTES) throw new Error("Workbook exceeds 5 MB limit.");
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const sheets = readXlsxSheets(bytes);
+    const orderedNames = [
+      ...Object.keys(sheets).filter((n) => /top\s*posts?/i.test(n)),
+      ...Object.keys(sheets).filter((n) => !/top\s*posts?/i.test(n)),
+    ];
+    const parsedRows: ParsedPostMetricRow[] = [];
+    for (const name of orderedNames) {
+      const extracted = extractPostMetricRows(sheets[name] ?? []);
+      if (extracted.length) {
+        parsedRows.push(...extracted);
+        break;
+      }
+    }
+    if (!parsedRows.length) {
+      throw new Error("Could not find a TOP POSTS table with Post URL and Impressions/Engagements columns inside that .xlsx file.");
+    }
+
+    const matched = await importParsedMetricRows(ctx, parsedRows, "Imported from LinkedIn XLSX export");
+    if (!matched) {
+      throw new Error(`Parsed ${parsedRows.length} row(s), but none matched your published post URLs/URNs in LinkAdin.`);
+    }
+    return `Imported LinkedIn XLSX metrics for ${matched} post(s).`;
   }, ["/analytics", "/"]);
 }

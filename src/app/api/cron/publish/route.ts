@@ -4,6 +4,7 @@ import { errorMessage } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getLlm } from "@/server/llm";
 import { ensureUserBootstrap } from "@/server/pipeline/bootstrap";
+import { runAnalyticsSync } from "@/server/pipeline/analytics";
 import { runPublishDue } from "@/server/pipeline/publish";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,13 @@ export async function GET(req: Request) {
     const db = createAdminClient();
     await ensureUserBootstrap(db, userId);
     const result = await runPublishDue({ db, userId, trigger: "automation", llm: getLlm });
-    return Response.json({ ok: true, task: "publish", result });
+    let analytics: unknown = null;
+    try {
+      analytics = await runAnalyticsSync({ db, userId, trigger: "automation", llm: getLlm });
+    } catch (ae) {
+      console.warn("[cron:publish] analytics sync non-blocking warning:", errorMessage(ae));
+    }
+    return Response.json({ ok: true, task: "publish", result, analytics });
   } catch (e) {
     console.error("[cron:publish]", errorMessage(e));
     return Response.json({ ok: false, error: errorMessage(e) }, { status: 500 });
