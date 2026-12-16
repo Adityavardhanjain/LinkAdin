@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
+import { strToU8, zipSync } from "fflate";
+import { PDFDocument } from "pdf-lib";
 import { contentHash } from "@/lib/crypto";
+import { extractPostMetricRows } from "@/lib/metrics-import";
+import { readXlsxSheets } from "@/lib/xlsx-lite";
 import { composeFinalPost, escapeLittleText, toLittleText } from "@/server/services/publishing/compose";
 import { computeVisitorHash, isBotUserAgent, recordClickInStats, rewriteLinksForTracking } from "@/server/services/publishing/click-tracker";
-import { buildAuthorizationUrl, buildPostPayload, createPost, getPostMetric, type FetchLike } from "@/server/services/publishing/linkedin-client";
+import { buildAuthorizationUrl, buildPostPayload, createPost, getPostMetric, parseLinkedInPostUrn, type FetchLike } from "@/server/services/publishing/linkedin-client";
 import { checkPublishable, MAX_ATTEMPTS, publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo } from "@/server/services/publishing/publisher";
+import { filterVerifiedCarouselSlides, renderCarouselPdf, type CarouselSpec } from "@/server/services/publishing/carousel";
 import { renderEditorialCardPng } from "@/server/services/publishing/card-image";
 import { nextOptimalSlot } from "@/server/services/publishing/schedule-slot";
 import { utcToLocalInput } from "@/lib/dates";
@@ -65,6 +70,11 @@ describe("LinkedIn client", () => {
     expect(buildPostPayload("urn:li:person:abc", "Hello", { id: "urn:li:image:123", altText: "Diagram" })).toMatchObject({
       content: { media: { id: "urn:li:image:123", altText: "Diagram" } },
     });
+    expect(buildPostPayload("urn:li:person:abc", "Carousel", { id: "urn:li:document:doc1", title: "My Slide Deck" })).toMatchObject({
+      content: { media: { id: "urn:li:document:doc1", title: "My Slide Deck" } },
+    });
+    expect(parseLinkedInPostUrn("https://www.linkedin.com/posts/ada_topic-activity-7538820324109291521-abcd")).toBe("urn:li:activity:7538820324109291521");
+    expect(parseLinkedInPostUrn("https://www.linkedin.com/feed/update/urn:li:ugcPost:7538457916543107072/")).toBe("urn:li:ugcPost:7538457916543107072");
   });
 
   const call = (fetchImpl: FetchLike) => createPost({ accessToken: "t", apiVersion: "202611", authorUrn: "urn:li:person:x", commentary: "c" }, fetchImpl);
@@ -427,5 +437,156 @@ describe("4:5 portrait infographic renderer (1080x1350)", () => {
     const flowView = new DataView(flowBuf);
     expect(flowView.getUint32(16, false)).toBe(1080);
     expect(flowView.getUint32(20, false)).toBe(1350);
+  });
+});
+
+describe("exact 08:45 IST scheduling, Wednesday PDF carousel, first comment & XLSX import", () => {
+  it("schedules 08:45 IST (03:15 UTC) on weekdays and skips weekends", () => {
+    const slot = nextOptimalSlot({
+      now: new Date("2026-12-18T10:00:00Z"), // Friday 15:30 IST
+      timeZone: "Asia/Kolkata",
+      defaultPublishHour: 8,
+      defaultPublishMinute: 45,
+      targetPostsPerWeek: 5,
+      occupiedAt: [],
+    });
+    // Next weekday after Friday is Monday 2026-12-21 at 08:45 IST = 03:15 UTC
+    expect(slot.toISOString()).toBe("2026-12-21T03:15:00.000Z");
+    expect(utcToLocalInput(slot.toISOString(), "Asia/Kolkata")).toBe("2026-12-21T08:45");
+  });
+
+  it("drops carousel slides with unsupported numeric tokens and returns null when < 5 valid slides remain", () => {
+    const spec: CarouselSpec = {
+      title: "Cloudflare Security Audit",
+      slides: [
+        { kind: "cover", headline: "Deterministic AI Audits", body: "Why scripts beat free-roaming agents." },
+        { kind: "stat", headline: "Blind Catch Rate", body: "Caught 7 of 10 bugs.", stat: { value: "7/10", label: "Historical bugs caught" } },
+        { kind: "stat", headline: "Hallucinated Metric", body: "Cut latency by 99.4%.", stat: { value: "99.4%", label: "Unsupported stat" } },
+        { kind: "point", headline: "Repeatable Spend", body: "Typical runs cost $15 to $100." },
+        { kind: "point", headline: "Split Safely", body: "Divide code into review units." },
+        { kind: "closing", headline: "Save this guide", body: "Keep control scripts in plain code." },
+      ],
+    };
+    const filtered = filterVerifiedCarouselSlides(spec, "It caught 7 of 10 bugs for $15 to $100.", {
+      key_findings: [{ finding: "Caught 7/10 historical bugs", source_id: "S1", quote: "caught 7 out of 10", quote_verified: true }],
+      sources: [],
+    });
+    expect(filtered).not.toBeNull();
+    expect(filtered!.slides).toHaveLength(5);
+    expect(filtered!.slides.some((s) => s.headline.includes("Hallucinated"))).toBe(false);
+
+    const tooFew = filterVerifiedCarouselSlides(
+      { ...spec, slides: spec.slides.slice(0, 4) },
+      "No stats here.",
+      { key_findings: [], sources: [] },
+    );
+    expect(tooFew).toBeNull();
+  });
+
+  it("renders a multi-page 540x675 carousel PDF with valid %PDF header and matching page count", async () => {
+    const spec: CarouselSpec = {
+      title: "Sample Carousel",
+      slides: [
+        { kind: "cover", headline: "Deterministic Pipelines", body: "One slide per core idea." },
+        { kind: "stat", headline: "Catch Rate", body: "Tested across real services.", stat: { value: "7/10", label: "Verified findings" } },
+        { kind: "compare", headline: "Before vs Now", body: "Keep orchestration deterministic.", left: { title: "Before", points: ["Unbounded loop"] }, right: { title: "Now", points: ["Script planner"] } },
+        { kind: "point", headline: "Read-only Checks", body: "Separate analysis from orchestration." },
+        { kind: "closing", headline: "Save for reference", body: "Save this for later." },
+      ],
+    };
+    const { pdfBytes } = await renderCarouselPdf(spec, { authorLabel: "Editorial Desk" });
+    const magic = new TextDecoder().decode(pdfBytes.slice(0, 5));
+    expect(magic).toBe("%PDF-");
+    const doc = await PDFDocument.load(pdfBytes);
+    expect(doc.getPageCount()).toBe(5);
+  });
+
+  it("uses carousel PDF on Wednesday with fallback on failure, and keeps published status when first comment fails or omits non-source URLs", async () => {
+    let mediaUsed: unknown = null;
+    let commentSent = "";
+    const wednesdayMorning = new Date("2026-12-16T03:15:00Z"); // Wednesday 08:45 IST
+    const baseDraft = approvedDraft({
+      title: "Wednesday Deck",
+      image_url: "https://ex.com/hero.png",
+      source_urls: ["https://arxiv.org/abs/2612.00001"],
+      carousel: { pdf_url: "https://sb.ex/carousel.pdf", title: "Wednesday Deck PDF" },
+      first_comment: "Extra verified detail from S1.",
+      first_comment_enabled: true,
+    });
+
+    const { repo } = memoryRepo(baseDraft);
+    const gw: LinkedInGateway = {
+      getAccess: async () => ({ ok: true, accessToken: "tok", memberUrn: "urn:li:person:me" }),
+      uploadCarousel: async () => ({ ok: true, documentUrn: "urn:li:document:wed1" }),
+      uploadImage: async () => ({ ok: true, imageUrn: "urn:li:image:img1" }),
+      createPost: async (_t, _a, _c, media) => {
+        mediaUsed = media;
+        return { kind: "success", postUrn: "urn:li:share:900", status: 201 };
+      },
+      createComment: async (_t, _a, _p, text) => {
+        commentSent = text;
+        return { ok: false, status: 403, reason: "Denied" };
+      },
+      postUrl: (urn) => `https://www.linkedin.com/feed/update/${urn}/`,
+    };
+
+    const res = await publishSchedule(schedule, { repo, linkedin: gw, now: () => wednesdayMorning });
+    expect(res.status).toBe("published");
+    expect(mediaUsed).toEqual({ id: "urn:li:document:wed1", title: "Wednesday Deck PDF" });
+    expect(commentSent).toContain("Extra verified detail from S1.");
+    expect(commentSent).toContain("Source: https://arxiv.org/abs/2612.00001");
+
+    // Fallback check when uploadCarousel fails on Wednesday
+    const { repo: repo2 } = memoryRepo(
+      approvedDraft({
+        ...baseDraft,
+        content: "Different Wednesday post",
+        approved_content_hash: contentHash(composeFinalPost("Different Wednesday post", baseDraft.hashtags)),
+      }),
+    );
+    let mediaFallback: unknown = null;
+    const gwFailCarousel: LinkedInGateway = {
+      ...gw,
+      uploadCarousel: async () => ({ ok: false, reason: "Upload timeout" }),
+      createPost: async (_t, _a, _c, media) => {
+        mediaFallback = media;
+        return { kind: "success", postUrn: "urn:li:share:901", status: 201 };
+      },
+    };
+    const res2 = await publishSchedule(schedule, { repo: repo2, linkedin: gwFailCarousel, now: () => wednesdayMorning });
+    expect(res2.status).toBe("published");
+    expect(mediaFallback).toEqual({ id: "urn:li:image:img1", altText: "Wednesday Deck" });
+  });
+
+  it("parses LinkedIn XLSX TOP POSTS side-by-side tables and merges Impressions + Engagements by Post URL", () => {
+    const workbookXml = `<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="TOP POSTS" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+    const relsXml = `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`;
+    const sharedXml = `<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Post URL</t></si><si><t>Post publish date</t></si><si><t>Engagements</t></si><si><t>Impressions</t></si><si><t>https://www.linkedin.com/feed/update/urn:li:share:7538820324109291521/</t></si><si><t>12/16/2026</t></si></sst>`;
+    const sheetXml = `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+      <row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2" t="s"><v>1</v></c><c r="C2" t="s"><v>2</v></c><c r="E2" t="s"><v>0</v></c><c r="F2" t="s"><v>1</v></c><c r="G2" t="s"><v>3</v></c></row>
+      <row r="3"><c r="A3" t="s"><v>4</v></c><c r="B3" t="s"><v>5</v></c><c r="C3"><v>42</v></c><c r="E3" t="s"><v>4</v></c><c r="F3" t="s"><v>5</v></c><c r="G3"><v>1850</v></c></row>
+    </sheetData></worksheet>`;
+
+    const xlsxBytes = zipSync({
+      "xl/workbook.xml": strToU8(workbookXml),
+      "xl/_rels/workbook.xml.rels": strToU8(relsXml),
+      "xl/sharedStrings.xml": strToU8(sharedXml),
+      "xl/worksheets/sheet1.xml": strToU8(sheetXml),
+    });
+
+    const sheets = readXlsxSheets(xlsxBytes);
+    expect(Object.keys(sheets)).toEqual(["TOP POSTS"]);
+    const extracted = extractPostMetricRows(sheets["TOP POSTS"]);
+    expect(extracted).toEqual([
+      {
+        postUrl: "https://www.linkedin.com/feed/update/urn:li:share:7538820324109291521/",
+        impressions: 1850,
+        reactions: null,
+        comments: null,
+        reposts: null,
+        membersReached: null,
+        engagements: 42,
+      },
+    ]);
   });
 });

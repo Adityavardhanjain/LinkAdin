@@ -31,6 +31,9 @@ export interface PublishableDraft {
   source_urls?: string[];
   app_url?: string;
   visual_card?: VisualCardSpec | null;
+  carousel?: { pdf_url: string; title: string } | null;
+  first_comment?: string | null;
+  first_comment_enabled?: boolean;
   format: string | null;
   hashtags: string[]; // accepted
   mentions: (ComposeMention & { verified: boolean })[]; // accepted
@@ -50,14 +53,17 @@ export interface PublishRepo {
   updateSchedule(id: string, patch: { status: string; last_error?: string | null; scheduled_for?: string; locked_at?: null }): Promise<void>;
   updateDraftStatus(id: string, status: string): Promise<void>;
   insertPublished(p: { draftId: string; topicId: string | null; pillarId: string | null; format: string | null; content: string; hash: string; postUrn: string; postUrl: string }): Promise<void>;
+  recordFirstComment?(draftId: string, status: string): Promise<void>;
 }
 
 export interface LinkedInGateway {
   /** Returns a valid token & member URN, or a reason publishing is unavailable. */
   getAccess(): Promise<{ ok: true; accessToken: string; memberUrn: string } | { ok: false; reason: string }>;
+  uploadCarousel?(accessToken: string, ownerUrn: string, draft: PublishableDraft): Promise<{ ok: true; documentUrn: string } | { ok: false; reason: string }>;
   uploadImage?(accessToken: string, ownerUrn: string, imageUrl: string): Promise<{ ok: true; imageUrn: string } | { ok: false; reason: string }>;
   uploadGeneratedCard?(accessToken: string, ownerUrn: string, draft: PublishableDraft): Promise<{ ok: true; imageUrn: string } | { ok: false; reason: string }>;
   createPost(accessToken: string, authorUrn: string, commentary: string, media?: PostMedia): Promise<CreatePostOutcome>;
+  createComment?(accessToken: string, actorUrn: string, postUrn: string, text: string): Promise<{ ok: true; commentUrn: string | null } | { ok: false; status?: number | null; reason: string }>;
   postUrl(urn: string): string;
 }
 
@@ -121,8 +127,18 @@ export async function publishSchedule(
   await repo.updateDraftStatus(draft!.id, "publishing");
 
   let media: PostMedia | undefined;
+  const isWednesdayIst =
+    new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", weekday: "short" }).format(now()) === "Wed";
+  if (isWednesdayIst && draft!.carousel?.pdf_url && linkedin.uploadCarousel) {
+    const car = await linkedin.uploadCarousel(access.accessToken, access.memberUrn, draft!);
+    if (car.ok) {
+      media = { id: car.documentUrn, title: draft!.carousel.title || draft!.title || "Weekly Breakdown" };
+    } else {
+      console.warn(`[publish] carousel upload failed for draft ${draft!.id}: ${car.reason}`);
+    }
+  }
   const badIconUrl = draft!.image_url && /(\/icons?\/|\/social\/|static\/browse|bibsonomy|mendeley|favicon)/i.test(draft!.image_url);
-  if (draft!.image_url && !badIconUrl && linkedin.uploadImage) {
+  if (!media && draft!.image_url && !badIconUrl && linkedin.uploadImage) {
     const up = await linkedin.uploadImage(access.accessToken, access.memberUrn, draft!.image_url);
     if (up.ok) {
       const cleanAlt = draft!.image_alt && !/^(\[uncaptioned|refer to caption)/i.test(draft!.image_alt.trim()) ? draft!.image_alt : draft!.title;
@@ -154,6 +170,18 @@ export async function publishSchedule(
       await repo.recordAttempt({ scheduleId: schedule.id, draftId: draft!.id, outcome: "success", httpStatus: outcome.status, error: null, postUrn: outcome.postUrn });
       await repo.updateSchedule(schedule.id, { status: "published", last_error: null, locked_at: null });
       await repo.updateDraftStatus(draft!.id, "published");
+      if (draft!.first_comment_enabled !== false && draft!.first_comment?.trim() && linkedin.createComment) {
+        try {
+          const allowedSource = (draft!.source_urls ?? []).find((u) => /^https?:\/\//i.test(u));
+          const commentText = allowedSource
+            ? `${draft!.first_comment.trim()}\n\nSource: ${allowedSource}`
+            : draft!.first_comment.trim();
+          const cRes = await linkedin.createComment(access.accessToken, access.memberUrn, outcome.postUrn, commentText);
+          await repo.recordFirstComment?.(draft!.id, cRes.ok ? (cRes.commentUrn ?? "posted") : `error: ${cRes.reason}`);
+        } catch (ce) {
+          await repo.recordFirstComment?.(draft!.id, `error: ${ce instanceof Error ? ce.message : String(ce)}`);
+        }
+      }
       return { status: "published", postUrn: outcome.postUrn };
     }
     case "retryable": {

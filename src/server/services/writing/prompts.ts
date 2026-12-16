@@ -152,7 +152,8 @@ RULES
 8. "visual_card": fallback infographic card used only if neither a primary image nor an editorial photo resolves. Populate it completely:
    - Use "layout": "comparison" with both "old_way" and "new_way" (2–3 concise points each) when the post contrasts two approaches; otherwise use "flow", "stats", or "cheat_sheet" with 2–3 sharp "items" and optional "hero_stat" (numbers from [VERIFIED] findings only).
    - Keep headline punchy (<= 60 chars), subheadline concise (<= 110 chars), and zero em/en dashes.
-9. "format": keep the requested format unless project_update was requested without project facts in AUTHOR CONTEXT (in which case use "technical_insight").
+9. "first_comment": (<= 400 chars) one extra helpful technical detail, nuance, or practical takeaway from [VERIFIED] findings to post as the author's first comment beneath the post. Zero URLs, zero question bait, zero em/en dashes.
+10. "format": keep the requested format unless project_update was requested without project facts in AUTHOR CONTEXT (in which case use "technical_insight").
 
 OUTPUT — return a single JSON object:
 {
@@ -161,6 +162,7 @@ OUTPUT — return a single JSON object:
   "source_ids": ["S1"],
   "selected_image_ref": "I1 or null",
   "image_search_query": "2-3 word concrete photo subject",
+  "first_comment": "optional <= 400 char bonus insight from [VERIFIED] findings without URLs",
   "claims": [{"claim": "each factual claim in post", "source_id": "S#"}],
   "hashtags": [{"tag": "NoHashSign", "reason": "why it fits this post"}],
   "mentions": [{"ref": "A#", "reason": "why this account is central"}],

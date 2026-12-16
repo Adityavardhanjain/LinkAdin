@@ -8,6 +8,7 @@ const NAV = [
   { href: "/", label: "Overview", icon: "M3 12l9-8 9 8M5 10v10h14V10" },
   { href: "/research", label: "Research Feed", icon: "M4 6h16M4 12h16M4 18h10" },
   { href: "/editorial", label: "Editorial", icon: "M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z" },
+  { href: "/engage", label: "Engage", icon: "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" },
   { href: "/calendar", label: "Calendar", icon: "M4 7h16v13H4zM4 11h16M9 3v4M15 3v4" },
   { href: "/analytics", label: "Analytics", icon: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
 ];

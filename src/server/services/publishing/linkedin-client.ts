@@ -13,6 +13,8 @@ const TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
 const USERINFO_URL = "https://api.linkedin.com/v2/userinfo";
 const POSTS_URL = "https://api.linkedin.com/rest/posts";
 const IMAGES_URL = "https://api.linkedin.com/rest/images?action=initializeUpload";
+const DOCUMENTS_URL = "https://api.linkedin.com/rest/documents?action=initializeUpload";
+const SOCIAL_ACTIONS_URL = "https://api.linkedin.com/rest/socialActions";
 const ANALYTICS_URL = "https://api.linkedin.com/rest/memberCreatorPostAnalytics";
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -97,17 +99,24 @@ export type CreatePostOutcome =
   | { kind: "ambiguous"; status: number | null; error: string };
 
 export interface PostMedia {
-  id: string; // urn:li:image:...
+  id: string; // urn:li:image:... or urn:li:document:...
   altText?: string;
+  title?: string;
 }
 
 export function buildPostPayload(authorUrn: string, commentary: string, media?: PostMedia) {
+  const mediaBody: Record<string, string> = {};
+  if (media) {
+    mediaBody.id = media.id;
+    if (media.title) mediaBody.title = media.title.slice(0, 120);
+    if (media.altText) mediaBody.altText = media.altText.slice(0, 120);
+  }
   return {
     author: authorUrn,
     commentary,
     visibility: "PUBLIC",
     distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
-    ...(media ? { content: { media: { id: media.id, ...(media.altText ? { altText: media.altText.slice(0, 120) } : {}) } } } : {}),
+    ...(media ? { content: { media: mediaBody } } : {}),
     lifecycleState: "PUBLISHED",
     isReshareDisabledByAuthor: false,
   };
@@ -187,6 +196,104 @@ export async function uploadImageFromUrl(
   }
 
   return uploadImageBytes({ ...opts, bytes, contentType }, fetchImpl);
+}
+
+/**
+ * Uploads raw PDF bytes via the official LinkedIn Documents API
+ * (initializeUpload -> PUT binary) and returns the `urn:li:document:...` URN.
+ */
+export async function uploadDocumentBytes(
+  opts: { accessToken: string; apiVersion: string; ownerUrn: string; bytes: ArrayBuffer; timeoutMs?: number },
+  fetchImpl: FetchLike = fetch,
+): Promise<{ ok: true; documentUrn: string } | { ok: false; reason: string }> {
+  try {
+    const initRes = await fetchImpl(DOCUMENTS_URL, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${opts.accessToken}`,
+        "content-type": "application/json",
+        "LinkedIn-Version": opts.apiVersion,
+        "X-Restli-Protocol-Version": "2.0.0",
+      },
+      body: JSON.stringify({ initializeUploadRequest: { owner: opts.ownerUrn } }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 15000),
+    });
+    const initText = await initRes.text();
+    if (!initRes.ok) return { ok: false, reason: `LinkedIn documents initializeUpload ${initRes.status}: ${initText.slice(0, 200)}` };
+    const parsed = JSON.parse(initText) as { value?: { uploadUrl?: string; document?: string } };
+    const uploadUrl = parsed.value?.uploadUrl;
+    const documentUrn = parsed.value?.document;
+    if (!uploadUrl || !documentUrn) return { ok: false, reason: "LinkedIn documents initializeUpload missing uploadUrl or document URN" };
+
+    const putRes = await fetchImpl(uploadUrl, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${opts.accessToken}`, "content-type": "application/pdf" },
+      body: opts.bytes,
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 25000),
+    });
+    if (!putRes.ok) return { ok: false, reason: `LinkedIn document upload PUT returned ${putRes.status}` };
+    return { ok: true, documentUrn };
+  } catch (e) {
+    return { ok: false, reason: `LinkedIn document upload failed: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/**
+ * Extracts a LinkedIn post URN (`urn:li:activity:...`, `urn:li:ugcPost:...`, or
+ * `urn:li:share:...`) from a LinkedIn post URL or raw URN string.
+ */
+export function parseLinkedInPostUrn(urlOrUrn: string): string | null {
+  const trimmed = urlOrUrn.trim();
+  if (!trimmed) return null;
+  const decoded = (() => {
+    try {
+      return decodeURIComponent(trimmed);
+    } catch {
+      return trimmed;
+    }
+  })();
+  const direct = decoded.match(/urn:li:(activity|ugcPost|share):\d{10,25}/i);
+  if (direct) {
+    const [, kind, id] = direct[0].match(/urn:li:(activity|ugcPost|share):(\d+)/i)!;
+    const canonKind = kind.toLowerCase() === "ugcpost" ? "ugcPost" : kind.toLowerCase();
+    return `urn:li:${canonKind}:${id}`;
+  }
+  const activity = decoded.match(/activity-(\d{15,22})/);
+  if (activity) return `urn:li:activity:${activity[1]}`;
+  return null;
+}
+
+/**
+ * Posts a comment as `actorUrn` on `postUrn` via `POST /rest/socialActions/{urn}/comments`.
+ */
+export async function createComment(
+  opts: { accessToken: string; apiVersion: string; actorUrn: string; postUrn: string; text: string; timeoutMs?: number },
+  fetchImpl: FetchLike = fetch,
+): Promise<{ ok: true; commentUrn: string | null } | { ok: false; status: number | null; reason: string }> {
+  try {
+    const res = await fetchImpl(`${SOCIAL_ACTIONS_URL}/${encodeURIComponent(opts.postUrn)}/comments`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${opts.accessToken}`,
+        "content-type": "application/json",
+        "LinkedIn-Version": opts.apiVersion,
+        "X-Restli-Protocol-Version": "2.0.0",
+      },
+      body: JSON.stringify({
+        actor: opts.actorUrn,
+        object: opts.postUrn,
+        message: { text: opts.text },
+      }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 15000),
+    });
+    const body = await res.text().catch(() => "");
+    if (res.status === 201 || res.ok) {
+      return { ok: true, commentUrn: res.headers.get("x-restli-id") ?? res.headers.get("x-linkedin-id") ?? null };
+    }
+    return { ok: false, status: res.status, reason: `LinkedIn comments ${res.status}: ${body.slice(0, 300)}` };
+  } catch (e) {
+    return { ok: false, status: null, reason: `LinkedIn comment failed: ${e instanceof Error ? e.message : String(e)}` };
+  }
 }
 
 /**

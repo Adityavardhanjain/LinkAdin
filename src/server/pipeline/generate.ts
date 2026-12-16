@@ -76,6 +76,7 @@ export const writerSchema = z.object({
   source_ids: z.array(z.string()).max(6).default([]),
   selected_image_ref: z.string().max(16).nullable().optional().catch(null),
   image_search_query: z.string().max(80).nullable().optional().catch(null),
+  first_comment: z.string().max(500).nullable().optional().catch(null),
   claims: z.array(z.object({ claim: z.string().max(800), source_id: z.string().nullable().optional() })).max(40).default([]),
   hashtags: z.array(z.object({ tag: z.string().max(60), reason: z.string().max(400).default("") })).max(8).default([]),
   mentions: z.array(z.object({ ref: z.string(), reason: z.string().max(400).default("") })).max(6).default([]),
@@ -430,6 +431,7 @@ async function persistDraft(
     image_origin: keepManualExisting ? "manual" : autoPicked ? "primary_source" : editorialPhoto ? "editorial_photo" : "fallback_poster",
     image_dimensions: chosenImage?.width && chosenImage?.height ? `${chosenImage.width}x${chosenImage.height}` : undefined,
     image_search_query: p.out.image_search_query ?? undefined,
+    first_comment: p.out.first_comment ? sanitizePostBody(p.out.first_comment).slice(0, 400) : undefined,
     visual_card: visualCard,
   };
 
