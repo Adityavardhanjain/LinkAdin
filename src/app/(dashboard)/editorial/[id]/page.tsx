@@ -7,7 +7,7 @@ import { DraftStatusBadge } from "@/components/badges";
 import { DossierView } from "@/components/dossier-view";
 import { DraftImageControl, HashtagList, MentionList, PublishActions, ReviewActions } from "@/components/draft-actions";
 import { DraftEditor } from "@/components/draft-editor";
-import { Badge, Card, CardBody, CardHeader, Notice, ScoreBadge, ScoreBar } from "@/components/ui";
+import { Badge, Card, CardBody, CardHeader, ExternalLink, Notice, ScoreBadge, ScoreBar } from "@/components/ui";
 import { composeFinalPost } from "@/server/services/publishing/compose";
 import { getConnectionStatus } from "@/server/services/publishing/tokens";
 import { isLinkedInConfigured } from "@/lib/env";
@@ -209,6 +209,32 @@ export default async function DraftWorkspace({ params }: { params: Promise<{ id:
               <DraftImageControl draftId={draft.id} imageUrl={draft.image_url} imageAlt={draft.image_alt} editable={editable && !["scheduled", "publishing", "published"].includes(draft.status)} />
             </CardBody>
           </Card>
+
+          {(() => {
+            const car = (draft.generation_meta as Record<string, unknown> | null)?.carousel as
+              | { pdf_url?: string; title?: string; slides?: { headline?: string }[]; for_date?: string }
+              | undefined;
+            if (!car?.pdf_url) return null;
+            return (
+              <Card>
+                <CardHeader title="Wednesday Carousel PDF" subtitle={car.for_date ? `Scheduled ${car.for_date}` : "Document carousel"} />
+                <CardBody className="space-y-2.5 text-xs">
+                  <ExternalLink href={car.pdf_url} className="font-medium text-accent">
+                    Open Carousel PDF
+                  </ExternalLink>
+                  {car.slides?.length ? (
+                    <ol className="space-y-1 text-ink-soft">
+                      {car.slides.map((s, idx) => (
+                        <li key={idx} className="truncate">
+                          {idx + 1}. {s.headline || "Slide"}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : null}
+                </CardBody>
+              </Card>
+            );
+          })()}
 
           <Card>
             <CardHeader title="Hashtags" subtitle="Click to include/exclude — each has a reason" />

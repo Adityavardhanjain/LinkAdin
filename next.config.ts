@@ -9,6 +9,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  serverExternalPackages: ["pdf-lib"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

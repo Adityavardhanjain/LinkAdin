@@ -1,5 +1,7 @@
 import "server-only";
 import { contentHash } from "@/lib/crypto";
+import { ymdInTz } from "@/lib/dates";
+import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Draft } from "@/lib/types";
 import { findSimilarPublished } from "@/server/services/dedup";
@@ -9,6 +11,7 @@ import { nextOptimalSlot } from "@/server/services/publishing/schedule-slot";
 import { getConnectionStatus } from "@/server/services/publishing/tokens";
 import { blockingFindings, runRuleChecks } from "@/server/services/verification/rules";
 import { computeEditDiff } from "@/server/services/writing/edit-diff";
+import { ensureCarouselForDraft } from "./carousel";
 import { loadPreferences, loadStyle, maybe, must, type PipelineCtx } from "./context";
 import { loadPublishableDraft } from "./publish";
 
@@ -148,10 +151,19 @@ export async function approveDraft(ctx: PipelineCtx, draftId: string, opts: { ac
     now: new Date(),
     timeZone: prefs.timezone,
     defaultPublishHour: prefs.default_publish_hour,
+    defaultPublishMinute: env.publishMinute(),
     targetPostsPerWeek: prefs.target_posts_per_week,
     occupiedAt,
   });
   const scheduled = await scheduleDraft(ctx, draftId, slot);
+  const istWeekday = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", weekday: "short" }).format(slot);
+  if (istWeekday === "Wed") {
+    try {
+      await ensureCarouselForDraft(ctx, draftId, ymdInTz(slot, "Asia/Kolkata"));
+    } catch (e) {
+      console.warn(`[editorial] non-blocking Wednesday carousel generation warning for ${draftId}:`, e);
+    }
+  }
   return { approved: true, edited: diff.changed, scheduledFor: slot.toISOString(), timeZone: prefs.timezone, method: scheduled.method };
 }
 
