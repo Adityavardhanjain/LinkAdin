@@ -15,6 +15,7 @@ export interface OptimalSlotInput {
   now: Date;
   timeZone: string;
   defaultPublishHour: number;
+  defaultPublishMinute?: number;
   targetPostsPerWeek: number;
   /** ISO timestamps of already-scheduled and recently-published posts to space around. */
   occupiedAt: string[];
@@ -34,6 +35,7 @@ function addCalendarDays(ymd: string, days: number): string {
 export function nextOptimalSlot(input: OptimalSlotInput): Date {
   const { now, timeZone } = input;
   const hour = Math.min(23, Math.max(0, Math.round(input.defaultPublishHour)));
+  const minute = Math.min(59, Math.max(0, Math.round(input.defaultPublishMinute ?? 0)));
   const perWeek = Math.max(1, input.targetPostsPerWeek || 2);
 
   // Preferred days of week: Tue/Wed/Thu for ≤3 posts/week; Mon–Fri for 4–5; all days for 6+.
@@ -50,11 +52,12 @@ export function nextOptimalSlot(input: OptimalSlotInput): Date {
 
   const todayYmd = ymdInTz(now, timeZone);
   const hh = String(hour).padStart(2, "0");
+  const mm = String(minute).padStart(2, "0");
 
   // Search up to 60 days ahead for a preferred day with clean spacing.
   for (let offset = 0; offset < 60; offset++) {
     const ymd = addCalendarDays(todayYmd, offset);
-    const candidate = localToUtc(`${ymd}T${hh}:00`, timeZone);
+    const candidate = localToUtc(`${ymd}T${hh}:${mm}`, timeZone);
     if (candidate.getTime() < now.getTime() + minLeadMs) continue;
     const dow = dayOfWeekInTz(candidate, timeZone);
     if (!preferredDays.has(dow)) continue;
@@ -62,16 +65,16 @@ export function nextOptimalSlot(input: OptimalSlotInput): Date {
     return candidate;
   }
 
-  // Fallback: next weekday at defaultPublishHour that isn't on the same day as an occupied slot.
+  // Fallback: next weekday at defaultPublishHour:defaultPublishMinute that isn't on the same day as an occupied slot.
   const occupiedDays = new Set(occupied.map((t) => ymdInTz(new Date(t), timeZone)));
   for (let offset = 1; offset < 90; offset++) {
     const ymd = addCalendarDays(todayYmd, offset);
     if (occupiedDays.has(ymd)) continue;
-    const candidate = localToUtc(`${ymd}T${hh}:00`, timeZone);
+    const candidate = localToUtc(`${ymd}T${hh}:${mm}`, timeZone);
     const dow = dayOfWeekInTz(candidate, timeZone);
     if (dow === 0 || dow === 6) continue;
     return candidate;
   }
 
-  return localToUtc(`${addCalendarDays(todayYmd, 1)}T${hh}:00`, timeZone);
+  return localToUtc(`${addCalendarDays(todayYmd, 1)}T${hh}:${mm}`, timeZone);
 }

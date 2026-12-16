@@ -49,6 +49,13 @@ export const env = {
   automationSecret: () => required("AUTOMATION_API_SECRET"),
 
   githubToken: () => read("GITHUB_TOKEN"),
+  publishMinute: () => {
+    const raw = read("PUBLISH_MINUTE");
+    if (!raw) return 45;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 0 && n <= 59 ? n : 45;
+  },
+  firstCommentEnabled: () => read("LINKEDIN_FIRST_COMMENT")?.toLowerCase() !== "off",
   researchUserAgent: () =>
     read("RESEARCH_USER_AGENT") ?? "LinkedInIntelligenceAgent/0.1 (personal research tool)",
 };
