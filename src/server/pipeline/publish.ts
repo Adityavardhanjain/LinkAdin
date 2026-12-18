@@ -13,7 +13,8 @@ export async function loadPublishableDraft(userId: string, draftId: string): Pro
   const { data: d } = await admin.from("drafts").select("*").eq("id", draftId).eq("user_id", userId).maybeSingle();
   if (!d) return null;
   const [{ data: tags }, { data: mentions }, { data: pillar }] = await Promise.all([
-    admin.from("hashtag_suggestions").select("tag, created_at").eq("draft_id", draftId).eq("accepted", true).order("created_at"),
+    // Tie-break on tag so approval hash matches composeFinalPost even when batch rows share created_at.
+    admin.from("hashtag_suggestions").select("tag, created_at").eq("draft_id", draftId).eq("accepted", true).order("created_at").order("tag", { ascending: true }),
     admin.from("mention_suggestions").select("accepted, account:account_registry(name, entity_urn, urn_verified)").eq("draft_id", draftId).eq("accepted", true),
     d.pillar_id ? admin.from("content_pillars").select("name").eq("id", d.pillar_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);

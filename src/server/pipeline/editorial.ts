@@ -76,7 +76,8 @@ export async function approveDraft(ctx: PipelineCtx, draftId: string, opts: { ac
   const topic = draft.topic_id ? maybe(await ctx.db.from("topics").select("user_notes").eq("id", draft.topic_id).maybeSingle(), "Load topic") : null;
 
   // Re-run deterministic rules on the exact text being approved.
-  const { data: tagRows } = await ctx.db.from("hashtag_suggestions").select("tag").eq("draft_id", draftId).eq("accepted", true).order("created_at");
+  // Batch-inserted hashtags share created_at, so tie-break by tag for deterministic hash matching at publish.
+  const { data: tagRows } = await ctx.db.from("hashtag_suggestions").select("tag").eq("draft_id", draftId).eq("accepted", true).order("created_at").order("tag", { ascending: true });
   const tags = (tagRows ?? []).map((t) => t.tag as string);
   const finalText = composeFinalPost(draft.content, tags);
   const findings = runRuleChecks(finalText, {

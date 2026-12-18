@@ -34,7 +34,8 @@ export default async function DraftWorkspace({ params }: { params: Promise<{ id:
 
   const [{ data: evals }, { data: tags }, { data: mentions }, { data: dossier }, { data: revisions }, { data: schedule }, { data: prefs }, { data: style }, connection] = await Promise.all([
     db.from("editorial_evaluations").select("*").eq("draft_id", id).order("created_at", { ascending: false }).limit(5),
-    db.from("hashtag_suggestions").select("id, tag, reason, accepted").eq("draft_id", id).order("created_at"),
+    // Keep UI tag order deterministic when batch rows share created_at.
+    db.from("hashtag_suggestions").select("id, tag, reason, accepted").eq("draft_id", id).order("created_at").order("tag", { ascending: true }),
     db.from("mention_suggestions").select("id, accepted, reason, evidence, account:account_registry(name, entity_type, linkedin_url, entity_urn, urn_verified)").eq("draft_id", id),
     draft.dossier_id ? db.from("research_dossiers").select("*").eq("id", draft.dossier_id).maybeSingle() : Promise.resolve({ data: null }),
     db.from("draft_revisions").select("id, version, origin, created_at, diff_summary").eq("draft_id", id).order("created_at", { ascending: false }).limit(20),
