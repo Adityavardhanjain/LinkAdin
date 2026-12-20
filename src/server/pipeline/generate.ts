@@ -499,6 +499,23 @@ async function persistDraft(
   return { id: draftId };
 }
 
+// Only soft score/style gates may be auto-approved in full autopilot; hard factual/safety/duplicate gates remain blocking.
+const AUTOPILOT_SOFT_GATES = new Set(["below_threshold", "mere_summary"]);
+
+async function canAutopilotOverrideSoftQa(db: PipelineCtx["db"], draftId: string): Promise<boolean> {
+  const { data: ev } = await db
+    .from("editorial_evaluations")
+    .select("passed, gate_failures")
+    .eq("draft_id", draftId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!ev) return false;
+  if (ev.passed) return true;
+  const failures = Array.isArray(ev.gate_failures) ? (ev.gate_failures as string[]) : [];
+  return failures.length > 0 && failures.every((g) => AUTOPILOT_SOFT_GATES.has(g));
+}
+
 /**
  * Stage 4 (batch) — drafts today's best eligible topics, within editorial limits.
  * Returning zero drafts is a normal, healthy outcome.
@@ -565,21 +582,25 @@ export async function runGeneration(ctx: PipelineCtx) {
   let passed = 0;
   let failed = 0;
   let autoScheduled = 0;
+  let softAutoScheduled = 0;
   let swept = 0;
 
-  // In full autopilot, also sweep any previously-created QA-passing drafts still waiting in pending_review.
+  // In full autopilot, also sweep any recent pending_review / qa_failed drafts that passed QA or only hit soft style gates.
   if (!prefs.require_human_approval) {
+    const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000).toISOString();
     const { data: waiting } = await ctx.db
       .from("drafts")
-      .select("id")
+      .select("id, qa_passed")
       .eq("user_id", ctx.userId)
-      .eq("status", "pending_review")
-      .eq("qa_passed", true)
+      .in("status", ["pending_review", "qa_failed"])
+      .gte("created_at", threeDaysAgo)
       .order("created_at", { ascending: true })
-      .limit(5);
+      .limit(3);
     for (const w of waiting ?? []) {
       try {
-        await approveDraft(ctx, w.id as string);
+        const qaPassed = w.qa_passed === true;
+        if (!qaPassed && !(await canAutopilotOverrideSoftQa(ctx.db, w.id as string))) continue;
+        await approveDraft(ctx, w.id as string, { acknowledgeQa: !qaPassed });
         swept++;
       } catch (e) {
         run.error(e, `Auto-schedule waiting draft ${w.id}`);
@@ -596,6 +617,10 @@ export async function runGeneration(ctx: PipelineCtx) {
           await approveDraft(ctx, r.draftId);
           autoScheduled++;
         }
+      } else if (!prefs.require_human_approval && (await canAutopilotOverrideSoftQa(ctx.db, r.draftId))) {
+        await approveDraft(ctx, r.draftId, { acknowledgeQa: true });
+        softAutoScheduled++;
+        autoScheduled++;
       } else {
         failed++;
       }
@@ -606,8 +631,9 @@ export async function runGeneration(ctx: PipelineCtx) {
   return run.finish({
     eligibleTopics: (eligible ?? []).length,
     selected: selected.length,
-    draftsReadyForReview: passed - autoScheduled,
+    draftsReadyForReview: passed - (autoScheduled - softAutoScheduled),
     autoScheduled: autoScheduled + swept,
+    softAutoScheduled,
     heldBackByQA: failed,
     note: selected.length === 0 ? "No topic met the bar today — that's fine." : undefined,
   });
@@ -616,17 +642,29 @@ export async function runGeneration(ctx: PipelineCtx) {
 /** Re-evaluates drafts (e.g. after edits) in batch. */
 export async function runEvaluation(ctx: PipelineCtx, opts: { draftIds?: string[] } = {}) {
   const run = await RunLogger.start(ctx, "evaluate");
+  const prefs = await loadPreferences(ctx);
   let q = ctx.db.from("drafts").select("id").eq("user_id", ctx.userId).in("status", ["pending_review", "qa_failed"]).is("quality_score", null);
   if (opts.draftIds?.length) q = ctx.db.from("drafts").select("id").eq("user_id", ctx.userId).in("id", opts.draftIds);
   const drafts = must(await q.limit(5), "Load drafts") as { id: string }[];
   let passed = 0;
+  let autoScheduled = 0;
   for (const d of drafts) {
     try {
       const r = await evaluateDraft(ctx, d.id);
-      if (r.passed) passed++;
+      if (r.passed) {
+        passed++;
+        if (!prefs.require_human_approval) {
+          try {
+            await approveDraft(ctx, d.id);
+            autoScheduled++;
+          } catch (e) {
+            run.error(e, `Auto-schedule evaluated draft ${d.id}`);
+          }
+        }
+      }
     } catch (e) {
       run.error(e, `Evaluate ${d.id}`);
     }
   }
-  return run.finish({ evaluated: drafts.length, passed });
+  return run.finish({ evaluated: drafts.length, passed, autoScheduled });
 }

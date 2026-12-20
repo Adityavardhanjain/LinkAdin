@@ -299,7 +299,7 @@ export default async function AnalyticsPage() {
                       <td className="px-2 py-3 text-right tabular-nums text-ink-soft">{er !== null ? `${er.toFixed(2)}%` : <span className="text-ink-faint">—</span>}</td>
                       <td className="px-2 py-3 text-right tabular-nums text-ink-faint">{cs?.unique_clicks ? cs.unique_clicks : "—"}</td>
                       <td className="px-2 py-3">
-                        {m ? <DataSourceBadge source={m.data_source} /> : <Badge tone="warn">Unmeasured</Badge>}
+                        {m ? <DataSourceBadge source={m.data_source} notes={m.notes} /> : <Badge tone="warn">Unmeasured</Badge>}
                       </td>
                       <td className="px-5 py-3">
                         <details>

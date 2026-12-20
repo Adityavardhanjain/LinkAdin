@@ -49,8 +49,11 @@ export function CredibilityBadge({ credibility }: { credibility: string }) {
   );
 }
 
-export function DataSourceBadge({ source }: { source: "linkedin_api" | "manual" | null }) {
+export function DataSourceBadge({ source, notes }: { source: "linkedin_api" | "manual" | null; notes?: string | null }) {
   if (source === "linkedin_api") return <Badge tone="good" title="Retrieved from the LinkedIn API">API</Badge>;
+  if (source === "manual" && notes?.includes("auto_public_meta")) {
+    return <Badge tone="accent" title="Synced automatically from public post metadata">Auto</Badge>;
+  }
   if (source === "manual") return <Badge tone="warn" title="Entered manually">Manual</Badge>;
   return <Badge title="No metrics available">Unavailable</Badge>;
 }

@@ -11,6 +11,8 @@ import { checkPublishable, MAX_ATTEMPTS, publishSchedule, type LinkedInGateway, 
 import { filterVerifiedCarouselSlides, renderCarouselPdf, type CarouselSpec } from "@/server/services/publishing/carousel";
 import { renderEditorialCardPng } from "@/server/services/publishing/card-image";
 import { nextOptimalSlot } from "@/server/services/publishing/schedule-slot";
+import { parseLinkedInPublicJsonLd } from "@/server/services/publishing/public-metrics";
+import { env } from "@/lib/env";
 import { utcToLocalInput } from "@/lib/dates";
 
 describe("little text format", () => {
@@ -588,5 +590,74 @@ describe("exact 08:45 IST scheduling, Wednesday PDF carousel, first comment & XL
         engagements: 42,
       },
     ]);
+  });
+
+  it("parses public LinkedIn Schema.org JSON-LD metrics including @graph and returns null when absent", () => {
+    const html = `<html><head><script type="application/ld+json">${JSON.stringify({
+      "@context": "http://schema.org",
+      "@type": "SocialMediaPosting",
+      "@id": "https://www.linkedin.com/posts/example-123",
+      commentCount: 2,
+      author: {
+        interactionStatistic: {
+          "@type": "InteractionCounter",
+          interactionType: "http://schema.org/FollowAction",
+          userInteractionCount: 8954,
+        },
+      },
+      interactionStatistic: [
+        { "@type": "InteractionCounter", interactionType: "http://schema.org/LikeAction", userInteractionCount: 12 },
+        { "@type": "InteractionCounter", interactionType: "https://schema.org/CommentAction", userInteractionCount: 2 },
+      ],
+    })}</script></head></html>`;
+
+    expect(parseLinkedInPublicJsonLd(html)).toEqual({
+      reactions: 12,
+      comments: 2,
+      reposts: null,
+      authorFollowers: 8954,
+      canonicalUrl: "https://www.linkedin.com/posts/example-123",
+    });
+
+    const graphHtml = `<script type='application/ld+json'>${JSON.stringify({
+      "@graph": [
+        { "@type": "WebPage", name: "Post" },
+        {
+          "@type": "SocialMediaPosting",
+          commentCount: 3,
+          interactionStatistic: [
+            { interactionType: "http://schema.org/LikeAction", userInteractionCount: 7 },
+            { interactionType: "https://schema.org/ShareAction", userInteractionCount: 1 },
+          ],
+        },
+      ],
+    })}</script>`;
+
+    expect(parseLinkedInPublicJsonLd(graphHtml)).toEqual({
+      reactions: 7,
+      comments: 3,
+      reposts: 1,
+      authorFollowers: null,
+      canonicalUrl: null,
+    });
+
+    expect(parseLinkedInPublicJsonLd("<html><body>No JSON-LD here</body></html>")).toBeNull();
+  });
+
+  it("disables own-post first comment by default unless LINKEDIN_FIRST_COMMENT=on", () => {
+    const prev = process.env.LINKEDIN_FIRST_COMMENT;
+    try {
+      delete process.env.LINKEDIN_FIRST_COMMENT;
+      expect(env.firstCommentEnabled()).toBe(false);
+      process.env.LINKEDIN_FIRST_COMMENT = "off";
+      expect(env.firstCommentEnabled()).toBe(false);
+      process.env.LINKEDIN_FIRST_COMMENT = "on";
+      expect(env.firstCommentEnabled()).toBe(true);
+      process.env.LINKEDIN_FIRST_COMMENT = "ON";
+      expect(env.firstCommentEnabled()).toBe(true);
+    } finally {
+      if (prev === undefined) delete process.env.LINKEDIN_FIRST_COMMENT;
+      else process.env.LINKEDIN_FIRST_COMMENT = prev;
+    }
   });
 });

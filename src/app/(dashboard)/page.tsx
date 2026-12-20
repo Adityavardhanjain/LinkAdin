@@ -86,11 +86,19 @@ export default async function OverviewPage() {
         )}
         <Stat label="Published this week" value={publishedWeek.count ?? 0} hint={`Target: ${prefs?.target_posts_per_week ?? 5}/week`} />
         <Stat
-          label="All-time impressions"
-          value={impressions === null ? "—" : impressions.toLocaleString()}
+          label={impressions === null && engagements !== null ? "All-time engagements" : "All-time impressions"}
+          value={
+            impressions === null
+              ? engagements === null
+                ? "—"
+                : engagements.toLocaleString()
+              : impressions.toLocaleString()
+          }
           hint={
             impressions === null
-              ? "Enter post metrics below or on Analytics"
+              ? engagements === null
+                ? "Enter post metrics below or on Analytics"
+                : "Auto-synced reactions & comments · upload .xlsx on Analytics for impressions"
               : `${engagements?.toLocaleString() ?? "—"} engagements${totalUniqueClicks > 0 ? ` · ${totalUniqueClicks.toLocaleString()} legacy clicks` : ""}`
           }
         />
@@ -239,7 +247,7 @@ export default async function OverviewPage() {
                     <p className="mt-0.5 text-xs text-ink-faint">
                       {formatDate(p.published_at, tz)}
                       {m ? (
-                        ` · ${m.impressions?.toLocaleString() ?? "—"} impressions · ${m.reactions ?? "—"} reactions (${m.data_source === "manual" ? "manual" : "API"})`
+                        ` · ${m.impressions?.toLocaleString() ?? "—"} impressions · ${m.reactions ?? "—"} reactions (${m.data_source === "linkedin_api" ? "API" : m.notes?.includes("auto_public_meta") ? "auto" : "manual"})`
                       ) : (
                         <>
                           {" · "}

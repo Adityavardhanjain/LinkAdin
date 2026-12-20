@@ -1,8 +1,9 @@
--- Exact-time weekday publishing & daily analytics cron via Supabase pg_cron + pg_net.
+-- Exact-time weekday publishing, daily analytics sync & weekly learning cron via Supabase pg_cron + pg_net.
 -- Paste once into Supabase Dashboard → SQL Editor and run.
 -- Schedule:
 --   1. Publish due posts at 08:45 IST (03:15 UTC), Monday–Friday.
 --   2. Analytics sync at 20:00 IST (14:30 UTC), daily.
+--   3. Weekly all-time analysis & prompt learning every Sunday at 20:30 IST (15:00 UTC).
 -- Security: <AUTOMATION_API_SECRET> is stored in Supabase Vault (never committed).
 
 create extension if not exists pg_cron;
@@ -29,6 +30,9 @@ begin
   end if;
   if exists (select 1 from cron.job where jobname = 'linkadin-analytics-2000-ist') then
     perform cron.unschedule('linkadin-analytics-2000-ist');
+  end if;
+  if exists (select 1 from cron.job where jobname = 'linkadin-learn-weekly') then
+    perform cron.unschedule('linkadin-learn-weekly');
   end if;
 end $$;
 
@@ -62,6 +66,24 @@ select cron.schedule(
     ),
     body := '{}'::jsonb,
     timeout_milliseconds := 60000
+  );
+  $$
+);
+
+-- 3. Run weekly all-time performance analysis & prompt learning every Sunday at 20:30 IST (15:00 UTC).
+select cron.schedule(
+  'linkadin-learn-weekly',
+  '0 15 * * 0',
+  $$
+  select net.http_post(
+    url := '<APP_URL>/api/automation/learn',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-automation-secret',
+      (select decrypted_secret from vault.decrypted_secrets where name = 'automation_api_secret' limit 1)
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 170000
   );
   $$
 );

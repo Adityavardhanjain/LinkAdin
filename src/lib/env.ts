@@ -55,7 +55,7 @@ export const env = {
     const n = Number(raw);
     return Number.isInteger(n) && n >= 0 && n <= 59 ? n : 45;
   },
-  firstCommentEnabled: () => read("LINKEDIN_FIRST_COMMENT")?.toLowerCase() !== "off",
+  firstCommentEnabled: () => read("LINKEDIN_FIRST_COMMENT")?.toLowerCase() === "on",
   researchUserAgent: () =>
     read("RESEARCH_USER_AGENT") ?? "LinkedInIntelligenceAgent/0.1 (personal research tool)",
 };

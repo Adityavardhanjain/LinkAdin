@@ -218,7 +218,7 @@ curl -X POST "$APP_URL/api/automation/collect" -H "x-automation-secret: $AUTOMAT
 5. **Exact-time publishing (08:45 IST Mon–Fri):** Vercel Hobby cron (`"20 3 * * 1-5"` in `vercel.json`) guarantees only the hour window, so it acts as a backup safety net. For minute-exact publishing at **08:45 IST** (and daily 20:00 IST analytics sync), choose one of:
    - **Option A — Supabase `pg_cron` (2-minute one-time paste):** Open Supabase Dashboard → **SQL Editor**, paste [`supabase/sql/precise_publish_cron.sql`](supabase/sql/precise_publish_cron.sql) (replacing `<APP_URL>` and `<AUTOMATION_API_SECRET>`), and run it once. Vault keeps the secret encrypted; `claim_due_schedules` ensures duplicate triggers are harmless.
    - **Option B — External cron (e.g. cron-job.org):** Create a `GET` job for `https://<your-app>/api/cron/publish` with header `Authorization: Bearer <AUTOMATION_API_SECRET>`, schedule `08:45` Mon–Fri in timezone `Asia/Kolkata`.
-   - Optional env vars: `PUBLISH_MINUTE=45` (default `45` so `default_publish_hour = 8` schedules at `08:45` IST) and `LINKEDIN_FIRST_COMMENT=off` (defaults to enabled, posting a verified insight + source link as the author's first comment right after publish).
+   - Optional env vars: `PUBLISH_MINUTE=45` (default `45` so `default_publish_hour = 8` schedules at `08:45` IST) and `LINKEDIN_FIRST_COMMENT=on` (defaults to **off**; set to `on` only if you want the app to post a verified insight + source link as the author's first comment right after publish).
 
 No paid infrastructure is required: Supabase free tier, Vercel Hobby, self-hosted n8n, and you pay only for LLM usage.
 
