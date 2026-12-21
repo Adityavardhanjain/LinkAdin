@@ -11,6 +11,7 @@ import { runEvaluation, runGeneration } from "@/server/pipeline/generate";
 import { learnFromEdits } from "@/server/pipeline/learn";
 import { runPublishDue } from "@/server/pipeline/publish";
 import { runRanking } from "@/server/pipeline/rank";
+import { runRepostOlder } from "@/server/pipeline/repost";
 
 export const dynamic = "force-dynamic";
 // Vercel: allow long-running research/LLM steps (Hobby plan with Fluid compute supports up to 300s).
@@ -40,6 +41,7 @@ const TASKS: Record<string, Task> = {
   evaluate: (ctx, b) => runEvaluation(ctx, { draftIds: b.draftIds }),
   digest: (ctx) => buildDigest(ctx),
   publish: (ctx) => runPublishDue(ctx),
+  repost: (ctx) => runRepostOlder(ctx),
   analytics: (ctx) => runAnalyticsSync(ctx),
   learn: (ctx) => learnFromEdits(ctx),
 };

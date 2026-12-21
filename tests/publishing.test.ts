@@ -6,7 +6,8 @@ import { extractPostMetricRows } from "@/lib/metrics-import";
 import { readXlsxSheets } from "@/lib/xlsx-lite";
 import { composeFinalPost, escapeLittleText, toLittleText } from "@/server/services/publishing/compose";
 import { computeVisitorHash, isBotUserAgent, recordClickInStats, rewriteLinksForTracking } from "@/server/services/publishing/click-tracker";
-import { buildAuthorizationUrl, buildPostPayload, createPost, getPostMetric, parseLinkedInPostUrn, type FetchLike } from "@/server/services/publishing/linkedin-client";
+import { buildAuthorizationUrl, buildPostPayload, buildResharePayload, createPost, getPostMetric, parseLinkedInPostUrn, resharePost, type FetchLike } from "@/server/services/publishing/linkedin-client";
+import { sanitizeRepostCommentary, selectNextRepostCandidate, type RepostCandidate } from "@/server/services/publishing/repost";
 import { checkPublishable, MAX_ATTEMPTS, publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo } from "@/server/services/publishing/publisher";
 import { filterVerifiedCarouselSlides, renderCarouselPdf, type CarouselSpec } from "@/server/services/publishing/carousel";
 import { renderEditorialCardPng } from "@/server/services/publishing/card-image";
@@ -659,5 +660,92 @@ describe("exact 08:45 IST scheduling, Wednesday PDF carousel, first comment & XL
       if (prev === undefined) delete process.env.LINKEDIN_FIRST_COMMENT;
       else process.env.LINKEDIN_FIRST_COMMENT = prev;
     }
+  });
+
+  it("builds native LinkedIn reshare payload with reshareContext.parent and posts via resharePost", async () => {
+    const payload = buildResharePayload("urn:li:person:me", "urn:li:share:7538820324109291521", "Worth revisiting this trade-off.");
+    expect(payload.reshareContext).toEqual({ parent: "urn:li:share:7538820324109291521" });
+    expect(payload.author).toBe("urn:li:person:me");
+    expect(payload.commentary).toBe("Worth revisiting this trade-off.");
+
+    let sentBody = "";
+    const fetchMock: FetchLike = async (_url, init) => {
+      sentBody = String(init?.body ?? "");
+      return new Response("", { status: 201, headers: { "x-restli-id": "urn:li:share:9999999999" } });
+    };
+    const outcome = await resharePost(
+      {
+        accessToken: "tok",
+        apiVersion: "202611",
+        authorUrn: "urn:li:person:me",
+        parentUrn: "urn:li:share:7538820324109291521",
+        commentary: "Worth revisiting this trade-off.",
+      },
+      fetchMock,
+    );
+    expect(outcome).toEqual({ kind: "success", postUrn: "urn:li:share:9999999999", status: 201 });
+    expect(JSON.parse(sentBody).reshareContext).toEqual({ parent: "urn:li:share:7538820324109291521" });
+  });
+
+  it("selects older posts round-robin by fewest reposts then highest engagement, respecting 24h min age, 5d cooldown, and 2/day cap", () => {
+    const now = new Date("2026-12-21T08:00:00Z"); // 13:30 IST
+    const base = (over: Partial<RepostCandidate>): RepostCandidate => ({
+      publishedPostId: "p1",
+      draftId: "d1",
+      linkedinPostUrn: "urn:li:share:1001",
+      content: "Original post text",
+      publishedAt: "2026-12-10T03:15:00Z",
+      reactions: 10,
+      comments: 0,
+      reposts: 0,
+      repostHistory: [],
+      ...over,
+    });
+
+    const tooFresh = base({ publishedPostId: "fresh", linkedinPostUrn: "urn:li:share:2001", publishedAt: "2026-12-21T03:15:00Z", reactions: 50 });
+    const onCooldown = base({
+      publishedPostId: "cool",
+      linkedinPostUrn: "urn:li:share:2002",
+      reactions: 40,
+      repostHistory: [{ reposted_at: "2026-12-19T08:00:00Z", repost_urn: "urn:li:share:9001", commentary: "hi" }],
+    });
+    const bestUnreposted = base({ publishedPostId: "best", linkedinPostUrn: "urn:li:share:2003", reactions: 24, comments: 1 });
+    const lowerUnreposted = base({ publishedPostId: "low", linkedinPostUrn: "urn:li:share:2004", reactions: 12 });
+
+    const pick1 = selectNextRepostCandidate([tooFresh, onCooldown, lowerUnreposted, bestUnreposted], {
+      now,
+      timeZone: "Asia/Kolkata",
+      maxRepostsPerDay: 2,
+      minAgeHours: 24,
+      cooldownDays: 5,
+    });
+    expect(pick1.candidate?.publishedPostId).toBe("best");
+    expect(pick1.repostsToday).toBe(0);
+
+    // Once 2 reposts have happened today in IST, daily cap stops further reposts.
+    const capped = selectNextRepostCandidate(
+      [
+        base({
+          publishedPostId: "r1",
+          linkedinPostUrn: "urn:li:share:3001",
+          repostHistory: [{ reposted_at: "2026-12-21T08:00:00Z", repost_urn: "urn:li:share:9101", commentary: "a" }],
+        }),
+        base({
+          publishedPostId: "r2",
+          linkedinPostUrn: "urn:li:share:3002",
+          repostHistory: [{ reposted_at: "2026-12-21T13:00:00Z", repost_urn: "urn:li:share:9102", commentary: "b" }],
+        }),
+        bestUnreposted,
+      ],
+      { now: new Date("2026-12-21T14:00:00Z"), timeZone: "Asia/Kolkata", maxRepostsPerDay: 2 },
+    );
+    expect(capped.candidate).toBeNull();
+    expect(capped.repostsToday).toBe(2);
+
+    const sanitized = sanitizeRepostCommentary("Still relevant today — check https://example.com #AI");
+    expect(sanitized).not.toContain("https://");
+    expect(sanitized).not.toContain("#AI");
+    expect(sanitized).not.toContain("—");
+    expect(sanitizeRepostCommentary("short")).toBe("Worth revisiting this breakdown.");
   });
 });

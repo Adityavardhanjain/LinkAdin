@@ -122,6 +122,20 @@ export function buildPostPayload(authorUrn: string, commentary: string, media?: 
   };
 }
 
+export function buildResharePayload(authorUrn: string, parentUrn: string, commentary: string) {
+  return {
+    author: authorUrn,
+    commentary,
+    visibility: "PUBLIC",
+    distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
+    lifecycleState: "PUBLISHED",
+    isReshareDisabledByAuthor: false,
+    reshareContext: {
+      parent: parentUrn,
+    },
+  };
+}
+
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/gif"]);
 const MIN_IMAGE_BYTES = 10 * 1024; // Reject tiny <10 KB icons / social buttons / 1x1 pixels
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB safety cap
@@ -303,8 +317,9 @@ export async function createComment(
  * - 400 / 401 / 403 / 422 → permanent (fix config/content, then re-approve)
  * - 5xx / timeouts / unreadable responses → ambiguous (post MAY exist; human must check)
  */
-export async function createPost(
-  opts: { accessToken: string; apiVersion: string; authorUrn: string; commentary: string; media?: PostMedia; timeoutMs?: number },
+async function postToLinkedIn(
+  opts: { accessToken: string; apiVersion: string; timeoutMs?: number },
+  payload: Record<string, unknown>,
   fetchImpl: FetchLike = fetch,
 ): Promise<CreatePostOutcome> {
   const controller = new AbortController();
@@ -319,7 +334,7 @@ export async function createPost(
         "LinkedIn-Version": opts.apiVersion,
         "X-Restli-Protocol-Version": "2.0.0",
       },
-      body: JSON.stringify(buildPostPayload(opts.authorUrn, opts.commentary, opts.media)),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
   } catch (e) {
@@ -346,6 +361,24 @@ export async function createPost(
   }
   if (res.status >= 500) return { kind: "ambiguous", status: res.status, error: msg };
   return { kind: "permanent", status: res.status, error: msg };
+}
+
+export async function createPost(
+  opts: { accessToken: string; apiVersion: string; authorUrn: string; commentary: string; media?: PostMedia; timeoutMs?: number },
+  fetchImpl: FetchLike = fetch,
+): Promise<CreatePostOutcome> {
+  return postToLinkedIn(opts, buildPostPayload(opts.authorUrn, opts.commentary, opts.media), fetchImpl);
+}
+
+/**
+ * Natively reshares (reposts) an existing LinkedIn post URN via `POST /rest/posts`
+ * with `reshareContext: { parent }`.
+ */
+export async function resharePost(
+  opts: { accessToken: string; apiVersion: string; authorUrn: string; parentUrn: string; commentary: string; timeoutMs?: number },
+  fetchImpl: FetchLike = fetch,
+): Promise<CreatePostOutcome> {
+  return postToLinkedIn(opts, buildResharePayload(opts.authorUrn, opts.parentUrn, opts.commentary), fetchImpl);
 }
 
 /** Public URL for a post URN (feed/update/{urn} is LinkedIn's canonical permalink form). */
