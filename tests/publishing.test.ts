@@ -662,11 +662,11 @@ describe("exact 08:45 IST scheduling, Wednesday PDF carousel, first comment & XL
     }
   });
 
-  it("builds native LinkedIn reshare payload with reshareContext.parent and posts via resharePost", async () => {
-    const payload = buildResharePayload("urn:li:person:me", "urn:li:share:7538820324109291521", "Worth revisiting this trade-off.");
+  it("builds native LinkedIn instant-repost payload with empty commentary by default and posts via resharePost", async () => {
+    const payload = buildResharePayload("urn:li:person:me", "urn:li:share:7538820324109291521");
     expect(payload.reshareContext).toEqual({ parent: "urn:li:share:7538820324109291521" });
     expect(payload.author).toBe("urn:li:person:me");
-    expect(payload.commentary).toBe("Worth revisiting this trade-off.");
+    expect(payload.commentary).toBe("");
 
     let sentBody = "";
     const fetchMock: FetchLike = async (_url, init) => {
@@ -679,12 +679,12 @@ describe("exact 08:45 IST scheduling, Wednesday PDF carousel, first comment & XL
         apiVersion: "202611",
         authorUrn: "urn:li:person:me",
         parentUrn: "urn:li:share:7538820324109291521",
-        commentary: "Worth revisiting this trade-off.",
       },
       fetchMock,
     );
     expect(outcome).toEqual({ kind: "success", postUrn: "urn:li:share:9999999999", status: 201 });
     expect(JSON.parse(sentBody).reshareContext).toEqual({ parent: "urn:li:share:7538820324109291521" });
+    expect(JSON.parse(sentBody).commentary).toBe("");
   });
 
   it("selects older posts round-robin by fewest reposts then highest engagement, respecting 24h min age, 5d cooldown, and 2/day cap", () => {

@@ -2,32 +2,15 @@ import "server-only";
 import { getLinkedInConfig } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { PostMetrics } from "@/lib/types";
-import { toLittleText } from "@/server/services/publishing/compose";
 import { resharePost } from "@/server/services/publishing/linkedin-client";
-import { sanitizeRepostCommentary, selectNextRepostCandidate, type RepostCandidate, type RepostRecord } from "@/server/services/publishing/repost";
+import { selectNextRepostCandidate, type RepostCandidate, type RepostRecord } from "@/server/services/publishing/repost";
 import { getValidAccessToken } from "@/server/services/publishing/tokens";
 import { loadPreferences, RunLogger, type PipelineCtx } from "./context";
 
-async function buildRepostCommentary(ctx: PipelineCtx, originalContent: string): Promise<string> {
-  const bodyOnly = originalContent.split(/\n\s*#/)[0].trim().slice(0, 1200);
-  try {
-    const { text } = await ctx.llm().complete({
-      system:
-        "Write ONE short, natural, spoken-English sentence (max 150 characters) introducing a repost of the author's earlier LinkedIn technical post. Highlight why the core trade-off or takeaway still matters today. No URLs, no hashtags, no em dashes, no quotes, no fabricated experience, no engagement bait.",
-      messages: [{ role: "user", content: `ORIGINAL POST:\n${bodyOnly}\n\nWrite one concise reshare intro sentence:` }],
-      temperature: 0.4,
-      maxTokens: 80,
-    });
-    return sanitizeRepostCommentary(text);
-  } catch {
-    return "Worth revisiting this breakdown.";
-  }
-}
-
 /**
- * Automated native LinkedIn reshare of an older published post.
+ * Automated native LinkedIn instant reshare (without thoughts) of an older published post.
  * Paired with the daily 08:45 IST fresh post (and called twice daily at 13:30 IST & 18:30 IST)
- * to deliver 3 posts/day while compounding visibility on older posts.
+ * to deliver 3 posts/day while compounding impressions directly on the original posts.
  */
 export async function runRepostOlder(ctx: PipelineCtx) {
   const run = await RunLogger.start(ctx, "publish");
@@ -107,15 +90,14 @@ export async function runRepostOlder(ctx: PipelineCtx) {
   }
 
   const cfg = getLinkedInConfig();
-  const commentary = await buildRepostCommentary(ctx, selection.candidate.content);
-  const { commentary: littleCommentary } = toLittleText(commentary, []);
+  const commentary = "";
 
   const outcome = await resharePost({
     accessToken: access.accessToken,
     apiVersion: cfg.apiVersion,
     authorUrn: access.memberUrn,
     parentUrn: selection.candidate.linkedinPostUrn,
-    commentary: littleCommentary,
+    commentary,
   });
 
   if (outcome.kind !== "success") {

@@ -122,7 +122,7 @@ export function buildPostPayload(authorUrn: string, commentary: string, media?: 
   };
 }
 
-export function buildResharePayload(authorUrn: string, parentUrn: string, commentary: string) {
+export function buildResharePayload(authorUrn: string, parentUrn: string, commentary = "") {
   return {
     author: authorUrn,
     commentary,
@@ -372,13 +372,14 @@ export async function createPost(
 
 /**
  * Natively reshares (reposts) an existing LinkedIn post URN via `POST /rest/posts`
- * with `reshareContext: { parent }`.
+ * with `reshareContext: { parent }`. Defaults to empty `commentary` (`""`) for an
+ * instant repost without thoughts.
  */
 export async function resharePost(
-  opts: { accessToken: string; apiVersion: string; authorUrn: string; parentUrn: string; commentary: string; timeoutMs?: number },
+  opts: { accessToken: string; apiVersion: string; authorUrn: string; parentUrn: string; commentary?: string; timeoutMs?: number },
   fetchImpl: FetchLike = fetch,
 ): Promise<CreatePostOutcome> {
-  return postToLinkedIn(opts, buildResharePayload(opts.authorUrn, opts.parentUrn, opts.commentary), fetchImpl);
+  return postToLinkedIn(opts, buildResharePayload(opts.authorUrn, opts.parentUrn, opts.commentary ?? ""), fetchImpl);
 }
 
 /** Public URL for a post URN (feed/update/{urn} is LinkedIn's canonical permalink form). */
