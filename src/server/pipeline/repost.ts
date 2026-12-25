@@ -13,6 +13,11 @@ import { loadPreferences, RunLogger, type PipelineCtx } from "./context";
  * to deliver 3 posts/day while compounding impressions directly on the original posts.
  */
 export async function runRepostOlder(ctx: PipelineCtx) {
+  // LinkedIn's API has no "instant repost" endpoint: reshareContext always creates a new
+  // share that splits reactions away from the original. Disabled unless explicitly opted in.
+  if (process.env.AUTO_RESHARE?.trim().toLowerCase() !== "on") {
+    return { status: "skipped", reason: "AUTO_RESHARE is off (API reshares split likes from the original post)" };
+  }
   const run = await RunLogger.start(ctx, "publish");
   const admin = createAdminClient();
   const prefs = await loadPreferences(ctx);

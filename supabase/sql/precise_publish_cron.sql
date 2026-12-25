@@ -4,6 +4,9 @@
 --   1. Publish fresh post at 08:45 IST (03:15 UTC), Monday–Friday.
 --   2. Repost older post #1 at 13:30 IST (08:00 UTC), Monday–Friday.
 --   3. Repost older post #2 at 18:30 IST (13:00 UTC), Monday–Friday.
+--      NOTE: jobs 2–3 are no-ops unless AUTO_RESHARE=on. LinkedIn's API cannot do an
+--      instant repost; API reshares create a separate post that splits likes.
+--      To remove them: select cron.unschedule('linkadin-repost-1330-ist'); select cron.unschedule('linkadin-repost-1830-ist');
 --   4. Analytics sync at 20:00 IST (14:30 UTC), daily.
 --   5. Weekly all-time analysis & prompt learning every Sunday at 20:30 IST (15:00 UTC).
 -- Security: <AUTOMATION_API_SECRET> is stored in Supabase Vault (never committed).
