@@ -80,7 +80,7 @@ export default async function OverviewPage() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Topics discovered today" value={topicsToday.count ?? 0} hint={`${topicsWeek.count ?? 0} this week`} />
         {autopilot ? (
-          <Stat label="Scheduled queue" value={scheduledQueue.data?.length ?? 0} hint={`Full autopilot ON (${(prefs?.target_posts_per_week ?? 5) === 3 ? "Mon/Wed/Fri" : "Mon–Fri"} 08:45 IST)`} />
+          <Stat label="Scheduled queue" value={scheduledQueue.data?.length ?? 0} hint={`Full autopilot ON (${(prefs?.target_posts_per_week ?? 5) <= 3 ? "Tue/Wed/Thu 10:00 IST" : "Mon–Fri 10:00 IST"})`} />
         ) : (
           <Stat label="Drafts awaiting approval" value={pending.data?.length ?? 0} hint="Manual approval ON" />
         )}

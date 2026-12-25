@@ -1,14 +1,9 @@
--- Exact-time weekday publishing, daily analytics sync & weekly learning cron via Supabase pg_cron + pg_net.
+-- Exact-time Tue/Wed/Thu publishing, daily analytics sync & weekly learning cron via Supabase pg_cron + pg_net.
 -- Paste once into Supabase Dashboard → SQL Editor and run.
 -- Schedule:
---   1. Publish fresh post at 08:45 IST (03:15 UTC), Monday–Friday.
---   2. Repost older post #1 at 13:30 IST (08:00 UTC), Monday–Friday.
---   3. Repost older post #2 at 18:30 IST (13:00 UTC), Monday–Friday.
---      NOTE: jobs 2–3 are no-ops unless AUTO_RESHARE=on. LinkedIn's API cannot do an
---      instant repost; API reshares create a separate post that splits likes.
---      To remove them: select cron.unschedule('linkadin-repost-1330-ist'); select cron.unschedule('linkadin-repost-1830-ist');
---   4. Analytics sync at 20:00 IST (14:30 UTC), daily.
---   5. Weekly all-time analysis & prompt learning every Sunday at 20:30 IST (15:00 UTC).
+--   1. Publish fresh post at 10:00 IST (04:30 UTC), Tuesday–Thursday (top 3 LinkedIn days for India tech audiences).
+--   2. Analytics sync at 20:00 IST (14:30 UTC), daily.
+--   3. Weekly all-time analysis & prompt learning every Sunday at 20:30 IST (15:00 UTC).
 -- Security: <AUTOMATION_API_SECRET> is stored in Supabase Vault (never committed).
 
 create extension if not exists pg_cron;
@@ -27,11 +22,14 @@ begin
   end if;
 end $$;
 
--- Unschedule existing jobs cleanly if re-running this script.
+-- Unschedule existing/legacy jobs cleanly if re-running this script.
 do $$
 begin
   if exists (select 1 from cron.job where jobname = 'linkadin-publish-0845-ist') then
     perform cron.unschedule('linkadin-publish-0845-ist');
+  end if;
+  if exists (select 1 from cron.job where jobname = 'linkadin-publish-1000-ist') then
+    perform cron.unschedule('linkadin-publish-1000-ist');
   end if;
   if exists (select 1 from cron.job where jobname = 'linkadin-repost-1330-ist') then
     perform cron.unschedule('linkadin-repost-1330-ist');
@@ -47,10 +45,10 @@ begin
   end if;
 end $$;
 
--- 1. Publish fresh post every weekday at exactly 08:45 IST (03:15 UTC).
+-- 1. Publish fresh post every Tue/Wed/Thu at exactly 10:00 IST (04:30 UTC).
 select cron.schedule(
-  'linkadin-publish-0845-ist',
-  '15 3 * * 1-5',
+  'linkadin-publish-1000-ist',
+  '30 4 * * 2-4',
   $$
   select net.http_get(
     url := '<APP_URL>/api/cron/publish',
@@ -59,42 +57,6 @@ select cron.schedule(
       'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'automation_api_secret' limit 1)
     ),
     timeout_milliseconds := 170000
-  );
-  $$
-);
-
--- 2. Native repost of older post #1 every weekday at 13:30 IST (08:00 UTC).
-select cron.schedule(
-  'linkadin-repost-1330-ist',
-  '0 8 * * 1-5',
-  $$
-  select net.http_post(
-    url := '<APP_URL>/api/automation/repost',
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'x-automation-secret',
-      (select decrypted_secret from vault.decrypted_secrets where name = 'automation_api_secret' limit 1)
-    ),
-    body := '{}'::jsonb,
-    timeout_milliseconds := 120000
-  );
-  $$
-);
-
--- 3. Native repost of older post #2 every weekday at 18:30 IST (13:00 UTC).
-select cron.schedule(
-  'linkadin-repost-1830-ist',
-  '0 13 * * 1-5',
-  $$
-  select net.http_post(
-    url := '<APP_URL>/api/automation/repost',
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'x-automation-secret',
-      (select decrypted_secret from vault.decrypted_secrets where name = 'automation_api_secret' limit 1)
-    ),
-    body := '{}'::jsonb,
-    timeout_milliseconds := 120000
   );
   $$
 );

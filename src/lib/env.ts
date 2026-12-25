@@ -51,9 +51,9 @@ export const env = {
   githubToken: () => read("GITHUB_TOKEN"),
   publishMinute: () => {
     const raw = read("PUBLISH_MINUTE");
-    if (!raw) return 45;
+    if (!raw) return 0;
     const n = Number(raw);
-    return Number.isInteger(n) && n >= 0 && n <= 59 ? n : 45;
+    return Number.isInteger(n) && n >= 0 && n <= 59 ? n : 0;
   },
   firstCommentEnabled: () => read("LINKEDIN_FIRST_COMMENT")?.toLowerCase() === "on",
   researchUserAgent: () =>
