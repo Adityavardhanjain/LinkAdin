@@ -356,6 +356,18 @@ describe("nextOptimalSlot", () => {
     expect(slot.getTime()).toBeGreaterThan(new Date("2026-12-01T03:45:00Z").getTime());
     expect(utcToLocalInput(slot.toISOString(), "Asia/Kolkata")).toBe("2026-12-02T09:00"); // Wednesday
   });
+
+  it("fits exactly 3 posts/week on Mon/Wed/Fri at 08:45 IST", () => {
+    const now = new Date("2026-12-25T10:00:00Z"); // Friday 15:30 IST
+    const occupiedAt: string[] = [];
+    const picks: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const slot = nextOptimalSlot({ now, timeZone: "Asia/Kolkata", defaultPublishHour: 8, defaultPublishMinute: 45, targetPostsPerWeek: 3, occupiedAt });
+      occupiedAt.push(slot.toISOString());
+      picks.push(utcToLocalInput(slot.toISOString(), "Asia/Kolkata"));
+    }
+    expect(picks).toEqual(["2026-12-28T08:45", "2026-12-30T08:45", "2027-01-01T08:45", "2027-01-04T08:45"]);
+  });
 });
 
 describe("first-party click tracker", () => {

@@ -38,9 +38,16 @@ export function nextOptimalSlot(input: OptimalSlotInput): Date {
   const minute = Math.min(59, Math.max(0, Math.round(input.defaultPublishMinute ?? 0)));
   const perWeek = Math.max(1, input.targetPostsPerWeek || 2);
 
-  // Preferred days of week: Tue/Wed/Thu for ≤3 posts/week; Mon–Fri for 4–5; all days for 6+.
+  // Preferred days of week: Tue/Wed/Thu for ≤2 posts/week; Mon/Wed/Fri for exactly 3
+  // (Tue/Wed/Thu with a 36h gap only fits 2); Mon–Fri for 4–5; all days for 6+.
   const preferredDays =
-    perWeek <= 3 ? new Set([2, 3, 4]) : perWeek <= 5 ? new Set([1, 2, 3, 4, 5]) : new Set([0, 1, 2, 3, 4, 5, 6]);
+    perWeek <= 2
+      ? new Set([2, 3, 4])
+      : perWeek === 3
+        ? new Set([1, 3, 5])
+        : perWeek <= 5
+          ? new Set([1, 2, 3, 4, 5])
+          : new Set([0, 1, 2, 3, 4, 5, 6]);
 
   // Minimum spacing in hours between posts (e.g. 2/week -> 48h, 3/week -> 36h, 4+/week -> 20h).
   const minGapMs = (perWeek <= 2 ? 48 : perWeek === 3 ? 36 : 20) * 3_600_000;
