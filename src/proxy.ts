@@ -24,7 +24,12 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
-  const isPublic = path.startsWith("/login") || path.startsWith("/auth") || path.startsWith("/go/");
+  const isPublic =
+    path.startsWith("/login") ||
+    path.startsWith("/auth") ||
+    path.startsWith("/go/") ||
+    path === "/showcase" ||
+    path.startsWith("/showcase/");
   if (!data.user && !isPublic) {
     const login = request.nextUrl.clone();
     login.pathname = "/login";
@@ -35,6 +40,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip static assets, shortlinks (/go), and machine endpoints (automation/cron use their own secrets; health is public).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|go/|api/automation|api/cron|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // Skip static assets, public showcase, shortlinks (/go), and machine endpoints (automation/cron use their own secrets; health is public).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|showcase(?:/|$)|go/|api/automation|api/cron|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

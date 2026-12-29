@@ -8,6 +8,7 @@ import { composeFinalPost, escapeLittleText, toLittleText } from "@/server/servi
 import { computeVisitorHash, isBotUserAgent, recordClickInStats, rewriteLinksForTracking } from "@/server/services/publishing/click-tracker";
 import { buildAuthorizationUrl, buildPostPayload, buildResharePayload, createPost, getPostMetric, parseLinkedInPostUrn, resharePost, type FetchLike } from "@/server/services/publishing/linkedin-client";
 import { sanitizeRepostCommentary, selectNextRepostCandidate, type RepostCandidate } from "@/server/services/publishing/repost";
+import { sanitizeShowcasePosts } from "@/server/services/showcase";
 import { checkPublishable, MAX_ATTEMPTS, publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo } from "@/server/services/publishing/publisher";
 import { filterVerifiedCarouselSlides, renderCarouselPdf, type CarouselSpec } from "@/server/services/publishing/carousel";
 import { renderEditorialCardPng } from "@/server/services/publishing/card-image";
@@ -759,5 +760,50 @@ describe("exact 08:45 IST scheduling, Wednesday PDF carousel, first comment & XL
     expect(sanitized).not.toContain("#AI");
     expect(sanitized).not.toContain("—");
     expect(sanitizeRepostCommentary("short")).toBe("Worth revisiting this breakdown.");
+  });
+
+  it("sanitizes public showcase posts with safe non-UUID slugs and HTTPS-only URLs", () => {
+    const out = sanitizeShowcasePosts([
+      {
+        content: "PyTorch 2.16 drops TorchScript.\n\nMigration details here.",
+        published_at: "2026-12-21T03:25:23Z",
+        format: "technical_insight",
+        post_url: "https://www.linkedin.com/feed/update/urn:li:share:7540618389086420993/",
+        pillar_name: "AI and Machine Learning",
+        draft_title: "PyTorch 2.16.0: The End of TorchScript",
+        image_url: "https://cdn.example.com/hero.jpg",
+        carousel_pdf_url: "https://sb.example.com/carousel.pdf",
+        image_origin: "editorial_photo",
+      },
+      {
+        content: "Second post body without draft title",
+        published_at: "2026-12-22T04:30:00Z",
+        format: null,
+        post_url: "http://evil.example.com/phish",
+        pillar_name: null,
+        image_url: "javascript:alert(1)",
+        carousel_pdf_url: null,
+        image_origin: "fallback_poster",
+      },
+    ]);
+    expect(out[0]).toMatchObject({
+      slug: "post-1",
+      title: "PyTorch 2.16.0: The End of TorchScript",
+      publishedDate: "2026-12-21",
+      pillar: "AI and Machine Learning",
+      mediaKind: "Carousel PDF",
+      postUrl: "https://www.linkedin.com/feed/update/urn:li:share:7540618389086420993/",
+      imageUrl: "https://cdn.example.com/hero.jpg",
+      carouselPdfUrl: "https://sb.example.com/carousel.pdf",
+    });
+    expect(out[1]).toMatchObject({
+      slug: "post-2",
+      title: "Second post body without draft title",
+      pillar: "Engineering",
+      mediaKind: "Infographic Card",
+      postUrl: null,
+      imageUrl: null,
+      carouselPdfUrl: null,
+    });
   });
 });

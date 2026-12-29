@@ -58,6 +58,15 @@ export function Sidebar({ email, pendingDrafts, attention }: { email: string; pe
         ))}
       </nav>
       <div className="mt-auto border-t border-line px-2.5 pt-4">
+        <a
+          href="/showcase"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mb-3 flex items-center justify-between rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs font-medium text-ink-soft transition hover:border-line-strong hover:text-ink"
+        >
+          <span>Public Showcase</span>
+          <span aria-hidden>↗</span>
+        </a>
         <p className="truncate text-xs text-ink-soft" title={email}>
           {email}
         </p>
