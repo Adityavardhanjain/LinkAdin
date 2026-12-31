@@ -14,6 +14,7 @@
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres_%2B_pg__cron-3FCF8E?style=flat-square&logo=supabase&logoColor=white)
 ![LinkedIn REST API](https://img.shields.io/badge/LinkedIn-Official_REST_API-0A66C2?style=flat-square&logo=linkedin)
 ![Vitest](https://img.shields.io/badge/Tests-125%2B_Unit_Tests-6E9F18?style=flat-square&logo=vitest&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-57534e?style=flat-square)
 
 **[Live Showcase & Generated Posts →](https://link-adin.vercel.app/showcase)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Quickstart](#quickstart)** · **[Follow Live Posts on LinkedIn →](https://www.linkedin.com/in/adityavardhan-jain/)**
 
@@ -29,6 +30,18 @@ Want to see what the pipeline actually produces in production?
 - **Follow the live feed on LinkedIn:** [**Adityavardhan Jain**](https://www.linkedin.com/in/adityavardhan-jain/) — publishes autonomously every **Tuesday, Wednesday (PDF Carousel), and Thursday at 10:00 AM IST**, covering AI systems, distributed infrastructure, open-source releases, and frontier research.
 
 > If you find the architecture useful, **drop a star** on this repo — it helps other engineers discover it and keeps the project growing.
+
+### Auto-Generated Wednesday PDF Carousel Preview
+
+Every Wednesday, LinkAdin automatically extracts verified dossier findings, renders 1080×1350 editorial slides with `next/og`, assembles a PDF with `pdf-lib`, and publishes it through LinkedIn's Documents API:
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/assets/carousel-cover.png" alt="Generated carousel cover slide" /></td>
+    <td width="33%"><img src="docs/assets/carousel-stat.png" alt="Generated carousel stat slide" /></td>
+    <td width="33%"><img src="docs/assets/carousel-closing.png" alt="Generated carousel closing slide" /></td>
+  </tr>
+</table>
 
 ---
 
