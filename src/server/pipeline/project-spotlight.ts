@@ -34,16 +34,20 @@ export async function runWeeklyProjectSpotlight(ctx: PipelineCtx) {
   const wedSlot = nextWednesdaySlot(now, prefs.timezone, prefs.default_publish_hour, env.publishMinute());
   const wedYmd = ymdInTz(wedSlot, prefs.timezone);
 
-  // Idempotency guard: if a project_update draft is already scheduled for this upcoming Wednesday, skip.
+  // Idempotency guard: if a project spotlight draft is already scheduled for this upcoming Wednesday, skip.
   const { data: existingSchedules } = await ctx.db
     .from("publishing_schedule")
-    .select("id, scheduled_for, draft:drafts(id, format)")
+    .select("id, scheduled_for, draft:drafts(id, format, generation_meta)")
     .eq("user_id", ctx.userId)
     .in("status", ["scheduled", "publishing"]);
 
   const wedAlreadyHasProject = (existingSchedules ?? []).some((s) => {
-    const dr = (Array.isArray(s.draft) ? s.draft[0] : s.draft) as { format?: string } | null;
-    return dr?.format === "project_update" && ymdInTz(new Date(s.scheduled_for as string), prefs.timezone) === wedYmd;
+    const dr = (Array.isArray(s.draft) ? s.draft[0] : s.draft) as {
+      format?: string;
+      generation_meta?: { project_spotlight?: unknown } | null;
+    } | null;
+    const isSpotlight = dr?.format === "project_update" || Boolean(dr?.generation_meta?.project_spotlight);
+    return isSpotlight && ymdInTz(new Date(s.scheduled_for as string), prefs.timezone) === wedYmd;
   });
   if (wedAlreadyHasProject) {
     return run.finish({
@@ -53,12 +57,12 @@ export async function runWeeklyProjectSpotlight(ctx: PipelineCtx) {
     });
   }
 
-  // Load previously covered (repo, modulePath) pairs from past project_update drafts.
+  // Load previously covered (repo, modulePath) pairs from past project spotlight drafts.
   const { data: pastProjects } = await ctx.db
     .from("drafts")
     .select("created_at, generation_meta")
     .eq("user_id", ctx.userId)
-    .eq("format", "project_update")
+    .not("generation_meta->project_spotlight", "is", null)
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -112,25 +116,42 @@ export async function runWeeklyProjectSpotlight(ctx: PipelineCtx) {
     .filter(Boolean)
     .join(" ");
 
-  const { data: topicRow, error: topicErr } = await ctx.db
+  const { data: existingTopic } = await ctx.db
     .from("topics")
-    .insert({
-      user_id: ctx.userId,
-      title: topicTitle,
-      canonical_url: canonicalUrl,
-      source_name: `GitHub · ${repo.fullName}`,
-      summary: repo.description || `Engineering deep-dive into ${material.module.path} from ${repo.name}.`,
-      pillar_id: engPillar?.id ?? null,
-      status: "dossier_ready",
-      eligible: true,
-      total_score: 95,
-      published_at: now.toISOString(),
-      user_notes: userNotes,
-    })
     .select("id")
-    .single();
-  if (topicErr || !topicRow) throw new Error(`Create spotlight topic failed: ${topicErr?.message ?? "no row"}`);
-  const topicId = String(topicRow.id);
+    .eq("user_id", ctx.userId)
+    .eq("canonical_url", canonicalUrl)
+    .maybeSingle();
+
+  let topicId: string;
+  if (existingTopic?.id) {
+    topicId = String(existingTopic.id);
+    await ctx.db
+      .from("topics")
+      .update({ title: topicTitle, user_notes: userNotes, status: "dossier_ready", eligible: true })
+      .eq("id", topicId);
+  } else {
+    const { data: topicRow, error: topicErr } = await ctx.db
+      .from("topics")
+      .insert({
+        user_id: ctx.userId,
+        title: topicTitle,
+        url: material.module.blobUrl,
+        canonical_url: canonicalUrl,
+        source_name: `GitHub · ${repo.fullName}`,
+        summary: repo.description || `Engineering deep-dive into ${material.module.path} from ${repo.name}.`,
+        pillar_id: engPillar?.id ?? null,
+        status: "dossier_ready",
+        eligible: true,
+        total_score: 95,
+        published_at: now.toISOString(),
+        user_notes: userNotes,
+      })
+      .select("id")
+      .single();
+    if (topicErr || !topicRow) throw new Error(`Create spotlight topic failed: ${topicErr?.message ?? "no row"}`);
+    topicId = String(topicRow.id);
+  }
 
   const codeQuote = pickVerbatimSnippet(material.module.codeExcerpt, `Source module: ${material.module.path}`);
   const readmeQuote = material.readmeExcerpt
@@ -152,8 +173,9 @@ export async function runWeeklyProjectSpotlight(ctx: PipelineCtx) {
     .insert({
       user_id: ctx.userId,
       topic_id: topicId,
+      status: "ready",
       whats_new: `Architecture and implementation breakdown of ${material.module.path} in ${repo.name}, the author's open-source ${repo.language ?? "software"} project.`,
-      why_it_matters: `Shows a concrete engineering trade-off and real production pattern from ${repo.name} that other engineers can inspect and reuse.`,
+      selection_reasoning: `Weekly GitHub project deep-dive into ${repo.fullName} (${material.module.path}), rotating across the author's public repositories.`,
       key_findings: [
         {
           finding: `${repo.name} implements ${material.module.path} as part of its core architecture.`,
@@ -168,39 +190,42 @@ export async function runWeeklyProjectSpotlight(ctx: PipelineCtx) {
           quote_verified: true,
         },
       ],
-      verified_facts: [
-        `${repo.name} is an open-source ${repo.language ?? "software"} repository built by the author.`,
-        `The module ${material.module.path} is part of ${repo.name}.`,
-      ],
       limitations: [
         "Stick strictly to design decisions and mechanics visible in the fetched code and README; do not invent runtime benchmarks.",
       ],
       counterarguments: [],
-      claims_needing_care: [],
+      implications: [
+        `Concrete engineering trade-off from ${repo.name} (${material.module.path}) that other engineers can inspect directly on GitHub.`,
+      ],
+      claims_requiring_attention: [],
       sources: [
         {
           id: "S1",
           title: `${repo.name} — ${material.module.path}`,
           url: material.module.blobUrl,
-          domain: "github.com",
-          credibility: "primary",
+          kind: "primary",
+          origin: "github",
           fetched: true,
+          published_at: repo.pushedAt,
           excerpt: combinedSourceText.slice(0, 8000),
         },
         {
           id: "S2",
           title: `${repo.fullName} README`,
           url: repo.htmlUrl,
-          domain: "github.com",
-          credibility: "primary",
+          kind: "primary",
+          origin: "github",
           fetched: true,
+          published_at: repo.pushedAt,
           excerpt: material.readmeExcerpt.slice(0, 4500) || repo.description || repo.name,
         },
       ],
       research_quality: 92,
-      primary_source_retrieved: true,
-      independent_sources_count: 1,
-      verified_evidence_count: 2,
+      evidence_stats: {
+        primary_source_retrieved: true,
+        independent_sources_count: 1,
+        verified_evidence_count: 2,
+      },
     })
     .select("id")
     .single();
