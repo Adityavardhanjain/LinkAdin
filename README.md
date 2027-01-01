@@ -26,22 +26,10 @@
 
 Want to see what the pipeline actually produces in production?
 
-- **Browse the public showcase:** [**link-adin.vercel.app/showcase**](https://link-adin.vercel.app/showcase) — live published posts, pipeline telemetry, architecture, and Wednesday PDF carousels (strictly read-only, zero private data exposed).
-- **Follow the live feed on LinkedIn:** [**Adityavardhan Jain**](https://www.linkedin.com/in/adityavardhan-jain/) — publishes autonomously every **Tuesday, Wednesday (PDF Carousel), and Thursday at 10:00 AM IST**, covering AI systems, distributed infrastructure, open-source releases, and frontier research.
+- **Browse the public showcase:** [**link-adin.vercel.app/showcase**](https://link-adin.vercel.app/showcase) — live published posts, pipeline telemetry, and system architecture (strictly read-only, zero private data exposed).
+- **Follow the live feed on LinkedIn:** [**Adityavardhan Jain**](https://www.linkedin.com/in/adityavardhan-jain/) — publishes autonomously every **Tuesday & Thursday (AI/systems industry insights)** and **Wednesday (deep-dive into a real module/concept from my GitHub projects)** at **10:00 AM IST**.
 
 > If you find the architecture useful, **drop a star** on this repo — it helps other engineers discover it and keeps the project growing.
-
-### Auto-Generated Wednesday PDF Carousel Preview
-
-Every Wednesday, LinkAdin automatically extracts verified dossier findings, renders 1080×1350 editorial slides with `next/og`, assembles a PDF with `pdf-lib`, and publishes it through LinkedIn's Documents API:
-
-<table>
-  <tr>
-    <td width="33%"><img src="docs/assets/carousel-cover.png" alt="Generated carousel cover slide" /></td>
-    <td width="33%"><img src="docs/assets/carousel-stat.png" alt="Generated carousel stat slide" /></td>
-    <td width="33%"><img src="docs/assets/carousel-closing.png" alt="Generated carousel closing slide" /></td>
-  </tr>
-</table>
 
 ---
 
@@ -55,8 +43,8 @@ Most "AI LinkedIn automation" tools fail engineers in three predictable ways:
 **LinkAdin treats personal technical publishing like a real software pipeline:**
 - Every factual claim is grounded in **verbatim quotes verified against retrieved primary sources** (`verifyQuote`).
 - Prose drafting is **separated from metadata/visual JSON** and checked by deterministic rules, a **structural sameness detector**, and an **independent evaluator model**.
-- Visuals are generated per post — primary hero imagery, **1080×1350 editorial infographics (`next/og`)**, and **multi-slide Wednesday PDF carousels (`pdf-lib`)** uploaded via LinkedIn's official Documents API.
-- Publishing uses **only LinkedIn's official REST APIs** (`POST /rest/posts`, Images API, Documents API) with **SHA-256 content-hash binding** and **AES-256-GCM encrypted tokens**.
+- Visuals are generated per post — primary editorial imagery and **1080×1350 infographics (`next/og`)** — paired with a **weekly GitHub Project Deep-Dive** every Wednesday that inspects a real module from your own repositories and explains one concrete architectural concept.
+- Publishing uses **only LinkedIn's official REST APIs** (`POST /rest/posts` + Images API) with **SHA-256 content-hash binding** and **AES-256-GCM encrypted tokens**.
 - Runs on **$0 infrastructure** (Supabase free tier + Vercel Hobby + self-hosted n8n — pay only for LLM tokens).
 
 ---
@@ -69,7 +57,7 @@ flowchart LR
   C --> R["2 · Multi-Signal Rank<br/>heuristics + LLM"]
   R --> D["3 · Verify Dossier<br/>verbatim quote check"]
   D --> W["4 · Two-Stage Write & QA<br/>rules · sameness · fact-check"]
-  W --> M["5 · Visual & Carousel Engine<br/>1080×1350 Satori · Wed PDF"]
+  W --> M["5 · Visuals & GitHub Deep-Dives<br/>1080×1350 Satori · Wed Project Spotlight"]
   M --> P["6 · Publish (Tue/Wed/Thu 10:00 IST)<br/>SHA-256 hash · LinkedIn REST API"]
   P --> A["7 · Daily Metrics Sync<br/>public JSON-LD · XLSX · API"]
   A --> L["8 · Weekly Prompt Learning<br/>all-time performance + edits"]
@@ -88,7 +76,8 @@ See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the full scoring formul
 | **Semantic & URL Deduplication** | Canonicalizes URLs (normalizing tracking params and arXiv variants), checks title similarity and body shingles against past topics and published posts. |
 | **Quote-Verified Research Dossiers** | Retrieves primary source text + linked papers/repos. Every finding must include a verbatim quote verified deterministically against the fetched document. |
 | **Two-Stage Writer + Independent QA** | Stage 1 writes clean spoken-English prose; Stage 2 extracts claims, hashtags, mentions, and visual specs. Deterministic rules block unknown URLs, fabricated experience, secrets/PII, and structural sameness against recent posts before an independent LLM fact-checks claims. |
-| **Visual & Wednesday Carousel Engine** | Automatically pairs posts with source/editorial photography, renders **1080×1350 portrait infographic cards** (`next/og`), and builds **6–8 slide Wednesday PDF carousels** (`pdf-lib`) published via LinkedIn's Documents API with automatic fallback. |
+| **Weekly GitHub Project Deep-Dive** | Every Sunday night (`project_spotlight`), inspects one of your public GitHub repositories, selects an uncovered source module + README, builds a code-grounded dossier, and schedules a first-person engineering breakdown for **Wednesday 10:00 AM IST**. |
+| **Editorial Visual Engine** | Automatically pairs posts with source/editorial photography or renders **1080×1350 portrait infographic cards** (`next/og`) uploaded via LinkedIn's Images API. |
 | **Autopilot or Human-in-the-Loop** | Toggle between manual editorial review and full autopilot (`require_human_approval = false`). Hard factual, safety, and duplicate gates stay enforced in both modes. |
 | **Exact-Minute Scheduling** | Supabase `pg_cron` + `pg_net` triggers exact-minute publishing on **Tue/Wed/Thu at 10:00 AM IST**, daily metrics sync at **20:00 IST**, and weekly learning on **Sundays at 20:30 IST**. |
 | **Automated Metrics & Weekly Learning** | Syncs public reactions/comments daily via unauthenticated Schema.org JSON-LD, supports LinkedIn Creator `.xlsx` exports and `r_member_postAnalytics`, and evolves writing rules weekly from all-time performance + your manual edits. |

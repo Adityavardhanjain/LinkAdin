@@ -127,18 +127,8 @@ export async function publishSchedule(
   await repo.updateDraftStatus(draft!.id, "publishing");
 
   let media: PostMedia | undefined;
-  const isWednesdayIst =
-    new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", weekday: "short" }).format(now()) === "Wed";
-  if (isWednesdayIst && draft!.carousel?.pdf_url && linkedin.uploadCarousel) {
-    const car = await linkedin.uploadCarousel(access.accessToken, access.memberUrn, draft!);
-    if (car.ok) {
-      media = { id: car.documentUrn, title: draft!.carousel.title || draft!.title || "Weekly Breakdown" };
-    } else {
-      console.warn(`[publish] carousel upload failed for draft ${draft!.id}: ${car.reason}`);
-    }
-  }
   const badIconUrl = draft!.image_url && /(\/icons?\/|\/social\/|static\/browse|bibsonomy|mendeley|favicon)/i.test(draft!.image_url);
-  if (!media && draft!.image_url && !badIconUrl && linkedin.uploadImage) {
+  if (draft!.image_url && !badIconUrl && linkedin.uploadImage) {
     const up = await linkedin.uploadImage(access.accessToken, access.memberUrn, draft!.image_url);
     if (up.ok) {
       const cleanAlt = draft!.image_alt && !/^(\[uncaptioned|refer to caption)/i.test(draft!.image_alt.trim()) ? draft!.image_alt : draft!.title;

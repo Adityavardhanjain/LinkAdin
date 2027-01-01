@@ -36,8 +36,8 @@ const PIPELINE_STAGES = [
   },
   {
     step: "05",
-    name: "Visual & Carousel Engine",
-    detail: "Selects primary editorial imagery, renders 1080×1350 Satori infographics, and assembles multi-slide Wednesday PDF carousels via pdf-lib.",
+    name: "Visuals & Project Deep-Dives",
+    detail: "Pairs posts with primary editorial imagery or 1080×1350 Satori infographics, and drafts weekly first-person breakdowns of real modules from the author's GitHub repositories.",
   },
   {
     step: "06",
@@ -139,8 +139,8 @@ export default async function ShowcasePage() {
           <p className="mt-5 text-[15.5px] leading-relaxed text-ink-soft">
             <strong>LinkAdin</strong> is a full-stack autonomous research, verification, and publishing engine built with
             Next.js, Supabase, n8n, and Gemini. It monitors primary AI and systems engineering sources, builds
-            quote-verified dossiers, drafts grounded commentary with independent QA gates, generates editorial visuals
-            and Wednesday PDF carousels, and publishes automatically through LinkedIn&apos;s official REST API.
+            quote-verified dossiers, drafts grounded commentary and weekly GitHub project deep-dives with independent QA
+            gates, generates editorial visuals, and publishes automatically through LinkedIn&apos;s official REST API.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             <a

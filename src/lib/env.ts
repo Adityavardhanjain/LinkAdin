@@ -49,6 +49,12 @@ export const env = {
   automationSecret: () => required("AUTOMATION_API_SECRET"),
 
   githubToken: () => read("GITHUB_TOKEN"),
+  githubProjectUsername: () => read("GITHUB_PROJECT_USERNAME") ?? "Adityavardhanjain",
+  githubProjectRepos: () =>
+    (read("GITHUB_PROJECT_REPOS") ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
   publishMinute: () => {
     const raw = read("PUBLISH_MINUTE");
     if (!raw) return 0;

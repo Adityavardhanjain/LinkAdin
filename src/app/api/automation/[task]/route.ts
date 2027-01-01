@@ -10,6 +10,7 @@ import { runDossiers } from "@/server/pipeline/dossier";
 import { runEvaluation, runGeneration } from "@/server/pipeline/generate";
 import { learnFromEdits } from "@/server/pipeline/learn";
 import { runPublishDue } from "@/server/pipeline/publish";
+import { runWeeklyProjectSpotlight } from "@/server/pipeline/project-spotlight";
 import { runRanking } from "@/server/pipeline/rank";
 import { runRepostOlder } from "@/server/pipeline/repost";
 
@@ -41,6 +42,7 @@ const TASKS: Record<string, Task> = {
   evaluate: (ctx, b) => runEvaluation(ctx, { draftIds: b.draftIds }),
   digest: (ctx) => buildDigest(ctx),
   publish: (ctx) => runPublishDue(ctx),
+  project_spotlight: (ctx) => runWeeklyProjectSpotlight(ctx),
   repost: (ctx) => runRepostOlder(ctx),
   analytics: (ctx) => runAnalyticsSync(ctx),
   learn: (ctx) => learnFromEdits(ctx),

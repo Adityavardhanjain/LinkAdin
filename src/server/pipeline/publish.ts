@@ -2,7 +2,7 @@ import "server-only";
 import { env, getLinkedInConfig } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
 import { renderEditorialCardPng, type VisualCardSpec } from "@/server/services/publishing/card-image";
-import { createComment, createPost, postUrlFromUrn, uploadDocumentBytes, uploadImageBytes, uploadImageFromUrl } from "@/server/services/publishing/linkedin-client";
+import { createComment, createPost, postUrlFromUrn, uploadImageBytes, uploadImageFromUrl } from "@/server/services/publishing/linkedin-client";
 import { publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo, type PublishResult } from "@/server/services/publishing/publisher";
 import { getValidAccessToken } from "@/server/services/publishing/tokens";
 import { RunLogger, type PipelineCtx } from "./context";
@@ -30,7 +30,6 @@ export async function loadPublishableDraft(userId: string, draftId: string): Pro
     }
   }
   const meta = (d.generation_meta as Record<string, unknown> | null) ?? {};
-  const car = meta.carousel as { pdf_url?: string; title?: string } | undefined;
   return {
     id: d.id,
     title: d.title ?? "",
@@ -48,7 +47,6 @@ export async function loadPublishableDraft(userId: string, draftId: string): Pro
     source_urls: sourceUrls,
     app_url: env.appUrl(),
     visual_card: (meta.visual_card as VisualCardSpec | undefined) ?? null,
-    carousel: car?.pdf_url ? { pdf_url: car.pdf_url, title: car.title || d.title || "Weekly Breakdown" } : null,
     first_comment: typeof meta.first_comment === "string" ? meta.first_comment : null,
     first_comment_enabled: env.firstCommentEnabled(),
     format: d.format,
@@ -122,18 +120,6 @@ export function linkedInGateway(userId: string): LinkedInGateway {
         return { ok: false, reason: "Connected LinkedIn token lacks the w_member_social scope (add the 'Share on LinkedIn' product and reconnect)" };
       }
       return { ok: true, accessToken: access.accessToken, memberUrn: access.memberUrn };
-    },
-    async uploadCarousel(accessToken, ownerUrn, draft) {
-      try {
-        if (!draft.carousel?.pdf_url) return { ok: false, reason: "No carousel PDF configured" };
-        const res = await fetch(draft.carousel.pdf_url, { signal: AbortSignal.timeout(15000) });
-        if (!res.ok) return { ok: false, reason: `Carousel PDF fetch returned ${res.status}` };
-        const bytes = await res.arrayBuffer();
-        if (bytes.byteLength < 1024) return { ok: false, reason: "Carousel PDF too small" };
-        return uploadDocumentBytes({ accessToken, apiVersion: getLinkedInConfig().apiVersion, ownerUrn, bytes });
-      } catch (e) {
-        return { ok: false, reason: e instanceof Error ? e.message : String(e) };
-      }
     },
     uploadImage: (accessToken, ownerUrn, imageUrl) =>
       uploadImageFromUrl({ accessToken, apiVersion: getLinkedInConfig().apiVersion, ownerUrn, imageUrl }),

@@ -9,6 +9,7 @@ import { computeVisitorHash, isBotUserAgent, recordClickInStats, rewriteLinksFor
 import { buildAuthorizationUrl, buildPostPayload, buildResharePayload, createPost, getPostMetric, parseLinkedInPostUrn, resharePost, type FetchLike } from "@/server/services/publishing/linkedin-client";
 import { sanitizeRepostCommentary, selectNextRepostCandidate, type RepostCandidate } from "@/server/services/publishing/repost";
 import { sanitizeShowcasePosts } from "@/server/services/showcase";
+import { nextWednesdaySlot, pickSpotlightModulePath, selectNextProjectRepo } from "@/server/services/research/github-projects";
 import { checkPublishable, MAX_ATTEMPTS, publishSchedule, type LinkedInGateway, type PublishableDraft, type PublishRepo } from "@/server/services/publishing/publisher";
 import { filterVerifiedCarouselSlides, renderCarouselPdf, type CarouselSpec } from "@/server/services/publishing/carousel";
 import { renderEditorialCardPng } from "@/server/services/publishing/card-image";
@@ -517,15 +518,15 @@ describe("exact 08:45 IST scheduling, Wednesday PDF carousel, first comment & XL
     expect(doc.getPageCount()).toBe(5);
   });
 
-  it("uses carousel PDF on Wednesday with fallback on failure, and keeps published status when first comment fails or omits non-source URLs", async () => {
+  it("publishes with image media on Wednesday (no PDF carousels) and keeps published status when first comment fails", async () => {
     let mediaUsed: unknown = null;
     let commentSent = "";
-    const wednesdayMorning = new Date("2026-12-16T03:15:00Z"); // Wednesday 08:45 IST
+    const wednesdayMorning = new Date("2026-12-16T04:30:00Z"); // Wednesday 10:00 IST
     const baseDraft = approvedDraft({
-      title: "Wednesday Deck",
+      title: "Wednesday Project Deep-Dive",
       image_url: "https://ex.com/hero.png",
-      source_urls: ["https://arxiv.org/abs/2612.00001"],
-      carousel: { pdf_url: "https://sb.ex/carousel.pdf", title: "Wednesday Deck PDF" },
+      source_urls: ["https://github.com/Adityavardhanjain/LinkAdin"],
+      carousel: { pdf_url: "https://sb.ex/carousel.pdf", title: "Should Be Ignored" },
       first_comment: "Extra verified detail from S1.",
       first_comment_enabled: true,
     });
@@ -533,7 +534,9 @@ describe("exact 08:45 IST scheduling, Wednesday PDF carousel, first comment & XL
     const { repo } = memoryRepo(baseDraft);
     const gw: LinkedInGateway = {
       getAccess: async () => ({ ok: true, accessToken: "tok", memberUrn: "urn:li:person:me" }),
-      uploadCarousel: async () => ({ ok: true, documentUrn: "urn:li:document:wed1" }),
+      uploadCarousel: async () => {
+        throw new Error("uploadCarousel must not be called");
+      },
       uploadImage: async () => ({ ok: true, imageUrn: "urn:li:image:img1" }),
       createPost: async (_t, _a, _c, media) => {
         mediaUsed = media;
@@ -548,30 +551,37 @@ describe("exact 08:45 IST scheduling, Wednesday PDF carousel, first comment & XL
 
     const res = await publishSchedule(schedule, { repo, linkedin: gw, now: () => wednesdayMorning });
     expect(res.status).toBe("published");
-    expect(mediaUsed).toEqual({ id: "urn:li:document:wed1", title: "Wednesday Deck PDF" });
+    expect(mediaUsed).toEqual({ id: "urn:li:image:img1", altText: "Wednesday Project Deep-Dive" });
     expect(commentSent).toContain("Extra verified detail from S1.");
-    expect(commentSent).toContain("Source: https://arxiv.org/abs/2612.00001");
+    expect(commentSent).toContain("Source: https://github.com/Adityavardhanjain/LinkAdin");
+  });
 
-    // Fallback check when uploadCarousel fails on Wednesday
-    const { repo: repo2 } = memoryRepo(
-      approvedDraft({
-        ...baseDraft,
-        content: "Different Wednesday post",
-        approved_content_hash: contentHash(composeFinalPost("Different Wednesday post", baseDraft.hashtags)),
-      }),
+  it("rotates public GitHub repos, picks uncovered source modules, and schedules next Wednesday 10:00 IST", () => {
+    const repos = [
+      { owner: "Adityavardhanjain", name: "LinkAdin", fullName: "Adityavardhanjain/LinkAdin", description: "LinkedIn engine", language: "TypeScript", stars: 5, htmlUrl: "https://github.com/Adityavardhanjain/LinkAdin", defaultBranch: "main", pushedAt: "2026-12-31T00:00:00Z", isFork: false },
+      { owner: "Adityavardhanjain", name: "WikiCrawl", fullName: "Adityavardhanjain/WikiCrawl", description: "Wiki graph", language: "TypeScript", stars: 32, htmlUrl: "https://github.com/Adityavardhanjain/WikiCrawl", defaultBranch: "main", pushedAt: "2026-12-29T00:00:00Z", isFork: false },
+      { owner: "Adityavardhanjain", name: "vscode", fullName: "Adityavardhanjain/vscode", description: "Fork", language: "TypeScript", stars: 0, htmlUrl: "https://github.com/Adityavardhanjain/vscode", defaultBranch: "main", pushedAt: "2026-12-30T00:00:00Z", isFork: true },
+    ];
+    expect(selectNextProjectRepo(repos, [])?.name).toBe("WikiCrawl");
+    expect(
+      selectNextProjectRepo(repos, [
+        { repo: "Adityavardhanjain/WikiCrawl", modulePath: "src/lib/crawler.ts", createdAt: "2026-12-30T00:00:00Z" },
+      ])?.name,
+    ).toBe("LinkAdin");
+
+    const mod = pickSpotlightModulePath(
+      [
+        { path: "tests/core.test.ts", type: "blob", size: 4000 },
+        { path: "next.config.ts", type: "blob", size: 1200 },
+        { path: "src/server/services/verification/rules.ts", type: "blob", size: 8000 },
+        { path: "src/server/services/dedup/index.ts", type: "blob", size: 5000 },
+      ],
+      ["src/server/services/verification/rules.ts"],
     );
-    let mediaFallback: unknown = null;
-    const gwFailCarousel: LinkedInGateway = {
-      ...gw,
-      uploadCarousel: async () => ({ ok: false, reason: "Upload timeout" }),
-      createPost: async (_t, _a, _c, media) => {
-        mediaFallback = media;
-        return { kind: "success", postUrn: "urn:li:share:901", status: 201 };
-      },
-    };
-    const res2 = await publishSchedule(schedule, { repo: repo2, linkedin: gwFailCarousel, now: () => wednesdayMorning });
-    expect(res2.status).toBe("published");
-    expect(mediaFallback).toEqual({ id: "urn:li:image:img1", altText: "Wednesday Deck" });
+    expect(mod).toBe("src/server/services/dedup/index.ts");
+
+    const wed = nextWednesdaySlot(new Date("2027-01-01T16:30:00Z"), "Asia/Kolkata", 10, 0);
+    expect(utcToLocalInput(wed.toISOString(), "Asia/Kolkata")).toBe("2027-01-06T10:00");
   });
 
   it("parses LinkedIn XLSX TOP POSTS side-by-side tables and merges Impressions + Engagements by Post URL", () => {

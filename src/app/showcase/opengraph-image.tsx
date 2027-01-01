@@ -55,14 +55,14 @@ export default function OpenGraphImage() {
             Autonomous Technical Editorial Pipeline
           </div>
           <div style={{ fontSize: 26, lineHeight: 1.4, color: "#57534e" }}>
-            Quote-verified research dossiers, two-stage writing & independent QA, Wednesday PDF carousels, and SHA-256 verified LinkedIn publishing.
+            Quote-verified research dossiers, two-stage writing & independent QA, weekly GitHub project deep-dives, and SHA-256 verified LinkedIn publishing.
           </div>
         </div>
 
         {/* Bottom pipeline strip */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderTop: "1px solid #d6d3cc", paddingTop: 24 }}>
           <div style={{ display: "flex", gap: 12 }}>
-            {["01 Ingest", "02 Verify Quotes", "03 Write & QA", "04 Carousel PDF", "05 Publish & Learn"].map((step) => (
+            {["01 Ingest", "02 Verify Quotes", "03 Write & QA", "04 GitHub Spotlight", "05 Publish & Learn"].map((step) => (
               <span
                 key={step}
                 style={{

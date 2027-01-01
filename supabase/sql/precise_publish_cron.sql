@@ -1,9 +1,10 @@
 -- Exact-time Tue/Wed/Thu publishing, daily analytics sync & weekly learning cron via Supabase pg_cron + pg_net.
 -- Paste once into Supabase Dashboard → SQL Editor and run.
 -- Schedule:
---   1. Publish fresh post at 10:00 IST (04:30 UTC), Tuesday–Thursday (top 3 LinkedIn days for India tech audiences).
+--   1. Publish fresh post at 10:00 IST (04:30 UTC), Tuesday–Thursday (Tue/Thu industry insights, Wed GitHub project deep-dive).
 --   2. Analytics sync at 20:00 IST (14:30 UTC), daily.
 --   3. Weekly all-time analysis & prompt learning every Sunday at 20:30 IST (15:00 UTC).
+--   4. Weekly GitHub project deep-dive generator every Sunday at 21:00 IST (15:30 UTC) — reserves Wednesday 10:00 IST.
 -- Security: <AUTOMATION_API_SECRET> is stored in Supabase Vault (never committed).
 
 create extension if not exists pg_cron;
@@ -42,6 +43,9 @@ begin
   end if;
   if exists (select 1 from cron.job where jobname = 'linkadin-learn-weekly') then
     perform cron.unschedule('linkadin-learn-weekly');
+  end if;
+  if exists (select 1 from cron.job where jobname = 'linkadin-project-spotlight-weekly') then
+    perform cron.unschedule('linkadin-project-spotlight-weekly');
   end if;
 end $$;
 
@@ -86,6 +90,24 @@ select cron.schedule(
   $$
   select net.http_post(
     url := '<APP_URL>/api/automation/learn',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-automation-secret',
+      (select decrypted_secret from vault.decrypted_secrets where name = 'automation_api_secret' limit 1)
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 170000
+  );
+  $$
+);
+
+-- 4. Draft & schedule weekly GitHub project deep-dive every Sunday at 21:00 IST (15:30 UTC) for Wednesday 10:00 IST.
+select cron.schedule(
+  'linkadin-project-spotlight-weekly',
+  '30 15 * * 0',
+  $$
+  select net.http_post(
+    url := '<APP_URL>/api/automation/project_spotlight',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'x-automation-secret',
